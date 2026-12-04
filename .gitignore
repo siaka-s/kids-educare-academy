@@ -1,0 +1,27 @@
+# Claude files (local only, never versioned)
+CLAUDE.md
+CLAUDE.local.md
+.claude/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Operating system and editors
+.DS_Store
+.vscode/
+.idea/
+
+# Go (backend)
+/backend/bin/
+*.test
+*.out
+
+# Node / Next.js (frontend)
+node_modules/
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+*.log
