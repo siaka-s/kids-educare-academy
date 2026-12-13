@@ -15,6 +15,7 @@ CLAUDE.local.md
 
 # Go (backend)
 /backend/bin/
+/backend/api
 *.test
 *.out
 
