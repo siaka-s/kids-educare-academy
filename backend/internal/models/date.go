@@ -32,8 +32,20 @@ func ParseDate(s string) (Date, error) {
 // String returns the date as "YYYY-MM-DD".
 func (d Date) String() string { return d.t.Format(dateLayout) }
 
+// Format writes the date with a time layout, e.g. "Monday, January 2, 2006".
+func (d Date) Format(layout string) string { return d.t.Format(layout) }
+
 // IsZero reports whether the date is unset.
 func (d Date) IsZero() bool { return d.t.IsZero() }
+
+// DateIn returns the calendar day of t in the given time zone.
+func DateIn(t time.Time, loc *time.Location) Date {
+	t = t.In(loc)
+	return NewDate(t.Year(), t.Month(), t.Day())
+}
+
+// AddYears returns the same day n years later.
+func (d Date) AddYears(n int) Date { return Date{t: d.t.AddDate(n, 0, 0)} }
 
 // Before reports whether d is earlier than other.
 func (d Date) Before(other Date) bool { return d.t.Before(other.t) }

@@ -13,7 +13,9 @@ import (
 
 	"github.com/siaka-s/kids-educare-academy/backend/internal/config"
 	"github.com/siaka-s/kids-educare-academy/backend/internal/handlers"
+	"github.com/siaka-s/kids-educare-academy/backend/internal/mail"
 	"github.com/siaka-s/kids-educare-academy/backend/internal/repository"
+	"github.com/siaka-s/kids-educare-academy/backend/internal/services"
 )
 
 func main() {
@@ -40,7 +42,21 @@ func run() error {
 	defer pool.Close()
 	slog.Info("database connected")
 
-	router := handlers.NewRouter(pool, cfg.IsProduction())
+	// Only the console driver exists for now (development); the config
+	// refuses it in production until a real e-mail provider is added.
+	sender := mail.NewConsoleSender(os.Stdout, cfg.MailFrom)
+	notify := services.NewNotifications(sender, cfg.ClientNotificationEmails)
+
+	router := handlers.NewRouter(handlers.Dependencies{
+		DB:          pool,
+		Tours:       services.NewTourService(repository.NewTourRepository(pool), notify),
+		Enrollments: services.NewEnrollmentService(repository.NewEnrollmentRepository(pool), notify),
+		Contacts:    services.NewContactService(repository.NewContactRepository(pool), notify),
+		Reviews:     services.NewReviewService(repository.NewReviewRepository(pool), notify),
+	}, handlers.Options{
+		Production:     cfg.IsProduction(),
+		AllowedOrigins: cfg.AllowedOrigins,
+	})
 
 	server := &http.Server{
 		Addr:              ":" + cfg.APIPort,

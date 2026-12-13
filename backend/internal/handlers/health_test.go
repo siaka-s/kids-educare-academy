@@ -31,7 +31,7 @@ func TestHealth(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			router := NewRouter(fakePinger{err: tt.pingErr}, false)
+			router := NewRouter(Dependencies{DB: fakePinger{err: tt.pingErr}}, Options{})
 			rec := httptest.NewRecorder()
 			req := httptest.NewRequest(http.MethodGet, "/api/v1/health", nil)
 
@@ -53,7 +53,7 @@ func TestHealth(t *testing.T) {
 
 func TestUnknownRouteIs404(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	router := NewRouter(fakePinger{}, false)
+	router := NewRouter(Dependencies{DB: fakePinger{}}, Options{})
 	rec := httptest.NewRecorder()
 
 	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/health", nil))

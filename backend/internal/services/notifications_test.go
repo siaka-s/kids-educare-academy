@@ -1,0 +1,433 @@
+package services
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/siaka-s/kids-educare-academy/backend/internal/mail"
+	"github.com/siaka-s/kids-educare-academy/backend/internal/models"
+)
+
+var testOwners = []string{"owner1@example.com", "owner2@example.com"}
+
+// fakeSender records the e-mails instead of sending them.
+type fakeSender struct {
+	sent []mail.Message
+	err  error
+	// ctxErr records whether the context was already done when Send ran.
+	ctxErr []error
+}
+
+func (f *fakeSender) Send(ctx context.Context, msg mail.Message) error {
+	f.ctxErr = append(f.ctxErr, ctx.Err())
+	if f.err != nil {
+		return f.err
+	}
+	f.sent = append(f.sent, msg)
+	return nil
+}
+
+func newTestNotifications() (*Notifications, *fakeSender) {
+	sender := &fakeSender{}
+	return NewNotifications(sender, testOwners), sender
+}
+
+func strPtr(s string) *string { return &s }
+
+func testTour() *models.TourRequest {
+	return &models.TourRequest{
+		ID:            7,
+		ParentName:    "Jane Doe",
+		Email:         "jane@example.com",
+		Phone:         "(614) 779-7283",
+		PreferredDate: models.NewDate(2027, 1, 15),
+		PreferredTime: models.TimeMorning,
+		Message:       strPtr("SECRET-FREE-TEXT"),
+	}
+}
+
+func testEnrollment() *models.EnrollmentInquiry {
+	return &models.EnrollmentInquiry{
+		ID:               8,
+		ParentName:       "Jane Doe",
+		Email:            "jane@example.com",
+		Phone:            "(614) 779-7283",
+		ChildFirstName:   "Lily",
+		ChildAgeMonths:   14,
+		Program:          models.ProgramToddler,
+		DesiredStartDate: models.NewDate(2027, 3, 1),
+		Message:          strPtr("SECRET-FREE-TEXT"),
+	}
+}
+
+func testContact() *models.ContactMessage {
+	return &models.ContactMessage{
+		ID:      9,
+		Name:    "Jane Doe",
+		Email:   "jane@example.com",
+		Message: "SECRET-FREE-TEXT",
+	}
+}
+
+func testReview() *models.Review {
+	return &models.Review{ID: 10, AuthorName: "Jane D.", Rating: 4, Comment: "Great staff!"}
+}
+
+// checkRouting checks the two e-mails of a request: the owner's first,
+// then the confirmation.
+func checkRouting(t *testing.T, sent []mail.Message, parentEmail string) {
+	t.Helper()
+	if len(sent) != 2 {
+		t.Fatalf("sent %d e-mails, want 2 (owner + confirmation)", len(sent))
+	}
+	owner, parent := sent[0], sent[1]
+	if strings.Join(owner.To, ",") != strings.Join(testOwners, ",") {
+		t.Errorf("owner e-mail To = %v, want both owner addresses %v", owner.To, testOwners)
+	}
+	if owner.ReplyTo != parentEmail {
+		t.Errorf("owner e-mail ReplyTo = %q, want the parent %q", owner.ReplyTo, parentEmail)
+	}
+	if len(parent.To) != 1 || parent.To[0] != parentEmail {
+		t.Errorf("confirmation To = %v, want only %q", parent.To, parentEmail)
+	}
+	if parent.ReplyTo != testOwners[0] {
+		t.Errorf("confirmation ReplyTo = %q, want the owner %q", parent.ReplyTo, testOwners[0])
+	}
+}
+
+func mustContain(t *testing.T, what, text string, parts ...string) {
+	t.Helper()
+	for _, p := range parts {
+		if !strings.Contains(text, p) {
+			t.Errorf("%s does not contain %q:\n%s", what, p, text)
+		}
+	}
+}
+
+// The confirmation never repeats the free text: it would let a spammer
+// send an advert to any address through the site.
+func mustNotEcho(t *testing.T, msg mail.Message) {
+	t.Helper()
+	if strings.Contains(msg.Text, "SECRET-FREE-TEXT") || strings.Contains(msg.Subject, "SECRET-FREE-TEXT") {
+		t.Errorf("confirmation repeats the free-text message:\n%s", msg.Text)
+	}
+}
+
+func TestTourCreatedEmails(t *testing.T) {
+	n, sender := newTestNotifications()
+	n.TourCreated(context.Background(), testTour())
+
+	checkRouting(t, sender.sent, "jane@example.com")
+	owner, parent := sender.sent[0], sender.sent[1]
+
+	if owner.Subject != "New tour request – Jane Doe" {
+		t.Errorf("owner subject = %q", owner.Subject)
+	}
+	mustContain(t, "owner e-mail", owner.Text,
+		"Jane Doe", "jane@example.com", "(614) 779-7283",
+		"Friday, January 15, 2027", "Morning", "SECRET-FREE-TEXT",
+		"not booked until you confirm")
+
+	mustContain(t, "confirmation", parent.Text,
+		"Hi Jane,", "Friday, January 15, 2027 (morning)", "not confirmed yet",
+		centerPhone1, centerPhone2, centerAddress)
+	mustNotEcho(t, parent)
+}
+
+func TestTourConfirmationWithoutPreferredTime(t *testing.T) {
+	n, sender := newTestNotifications()
+	tour := testTour()
+	tour.PreferredTime = models.TimeNoPreference
+	tour.Message = nil
+	n.TourCreated(context.Background(), tour)
+
+	mustContain(t, "owner e-mail", sender.sent[0].Text, "Message:\n(none)")
+	parent := sender.sent[1].Text
+	mustContain(t, "confirmation", parent, "visit on Friday, January 15, 2027.\n")
+	if strings.Contains(parent, "preference") {
+		t.Errorf("confirmation mentions the missing preference:\n%s", parent)
+	}
+}
+
+func TestEnrollmentCreatedEmails(t *testing.T) {
+	n, sender := newTestNotifications()
+	n.EnrollmentCreated(context.Background(), testEnrollment())
+
+	checkRouting(t, sender.sent, "jane@example.com")
+	owner, parent := sender.sent[0], sender.sent[1]
+
+	if owner.Subject != "New enrollment inquiry – Lily (Toddler Care)" {
+		t.Errorf("owner subject = %q", owner.Subject)
+	}
+	mustContain(t, "owner e-mail", owner.Text,
+		"Jane Doe", "Lily, 1 year 2 months", "Toddler Care (1–3 years)",
+		"Monday, March 1, 2027", "SECRET-FREE-TEXT")
+
+	mustContain(t, "confirmation", parent.Text,
+		"Hi Jane,", "for Lily!", "Toddler Care program", "Monday, March 1, 2027")
+	mustNotEcho(t, parent)
+}
+
+func TestEnrollmentProgramWithoutAges(t *testing.T) {
+	n, sender := newTestNotifications()
+	e := testEnrollment()
+	e.Program = models.ProgramSummerCamp
+	n.EnrollmentCreated(context.Background(), e)
+
+	owner := sender.sent[0].Text
+	mustContain(t, "owner e-mail", owner, "Summer Camp\n")
+}
+
+func TestContactCreatedEmails(t *testing.T) {
+	n, sender := newTestNotifications()
+	n.ContactCreated(context.Background(), testContact())
+
+	checkRouting(t, sender.sent, "jane@example.com")
+	owner, parent := sender.sent[0], sender.sent[1]
+
+	if owner.Subject != "New message from the website – Jane Doe" {
+		t.Errorf("owner subject = %q", owner.Subject)
+	}
+	mustContain(t, "owner e-mail", owner.Text,
+		"New message from the website.", "jane@example.com", "not provided",
+		"SECRET-FREE-TEXT", "answer Jane directly")
+
+	mustContain(t, "confirmation", parent.Text, "Hi Jane,", "received your message")
+	mustNotEcho(t, parent)
+}
+
+func TestContactOwnerEmailWithPhone(t *testing.T) {
+	n, sender := newTestNotifications()
+	m := testContact()
+	m.Phone = strPtr("+1 614 779 7283")
+	n.ContactCreated(context.Background(), m)
+
+	mustContain(t, "owner e-mail", sender.sent[0].Text, "+1 614 779 7283")
+}
+
+func TestReviewCreatedNotifiesOnlyTheOwner(t *testing.T) {
+	n, sender := newTestNotifications()
+	n.ReviewCreated(context.Background(), testReview())
+
+	if len(sender.sent) != 1 {
+		t.Fatalf("sent %d e-mails, want 1 (a review has no e-mail address)", len(sender.sent))
+	}
+	owner := sender.sent[0]
+	if strings.Join(owner.To, ",") != strings.Join(testOwners, ",") {
+		t.Errorf("To = %v, want %v", owner.To, testOwners)
+	}
+	if owner.ReplyTo != "" {
+		t.Errorf("ReplyTo = %q, want empty", owner.ReplyTo)
+	}
+	if owner.Subject != "New review to approve – 4 stars from Jane D." {
+		t.Errorf("subject = %q", owner.Subject)
+	}
+	mustContain(t, "owner e-mail", owner.Text,
+		"★★★★☆ (4/5)", "Great staff!", "only after you approve it")
+}
+
+func TestReviewSubjectSingularStar(t *testing.T) {
+	r := testReview()
+	r.Rating = 1
+	if got := reviewOwnerEmail(r).Subject; got != "New review to approve – 1 star from Jane D." {
+		t.Errorf("subject = %q", got)
+	}
+}
+
+// The e-mail must leave even when the visitor closes the page, which
+// cancels the request context.
+func TestSendIgnoresRequestCancellation(t *testing.T) {
+	n, sender := newTestNotifications()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	n.ReviewCreated(ctx, testReview())
+
+	if len(sender.ctxErr) != 1 || sender.ctxErr[0] != nil {
+		t.Errorf("context seen by Send: %v, want not cancelled", sender.ctxErr)
+	}
+}
+
+func TestFormatAge(t *testing.T) {
+	tests := map[int]string{
+		0:   "under 1 month",
+		1:   "1 month",
+		11:  "11 months",
+		12:  "1 year",
+		13:  "1 year 1 month",
+		14:  "1 year 2 months",
+		24:  "2 years",
+		61:  "5 years 1 month",
+		216: "18 years",
+	}
+	for months, want := range tests {
+		if got := formatAge(months); got != want {
+			t.Errorf("formatAge(%d) = %q, want %q", months, got, want)
+		}
+	}
+}
+
+func TestFirstName(t *testing.T) {
+	tests := map[string]string{"Jane Doe": "Jane", "Jane": "Jane", "  Mary  Ann Lee": "Mary", "": ""}
+	for in, want := range tests {
+		if got := firstName(in); got != want {
+			t.Errorf("firstName(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// Every program and preferred time has a display name: a missing one
+// would leave a blank in the e-mails.
+func TestDisplayNamesAreComplete(t *testing.T) {
+	programs := []models.Program{
+		models.ProgramInfant, models.ProgramToddler, models.ProgramPreschool,
+		models.ProgramSchoolAge, models.ProgramBeforeAfterSchool, models.ProgramSummerCamp,
+	}
+	for _, p := range programs {
+		if programNames[p] == "" {
+			t.Errorf("program %q has no display name", p)
+		}
+	}
+	for _, pt := range []models.PreferredTime{models.TimeMorning, models.TimeAfternoon, models.TimeNoPreference} {
+		if preferredTimeNames[pt] == "" {
+			t.Errorf("preferred time %q has no display name", pt)
+		}
+	}
+}
+
+// ---------- services and notifications ----------
+
+// fakeNotifier records which notifications the services sent.
+type fakeNotifier struct{ calls []string }
+
+func (f *fakeNotifier) TourCreated(_ context.Context, t *models.TourRequest) {
+	f.calls = append(f.calls, "tour")
+}
+func (f *fakeNotifier) EnrollmentCreated(_ context.Context, _ *models.EnrollmentInquiry) {
+	f.calls = append(f.calls, "enrollment")
+}
+func (f *fakeNotifier) ContactCreated(_ context.Context, _ *models.ContactMessage) {
+	f.calls = append(f.calls, "contact")
+}
+func (f *fakeNotifier) ReviewCreated(_ context.Context, _ *models.Review) {
+	f.calls = append(f.calls, "review")
+}
+
+func TestServicesNotifyAfterSaving(t *testing.T) {
+	ctx := context.Background()
+	notify := &fakeNotifier{}
+
+	tours := NewTourService(&fakeTourStore{}, notify)
+	tours.now = newTestTourService(nil).now
+	if _, err := tours.Create(ctx, validTourInput()); err != nil {
+		t.Fatalf("tour: %v", err)
+	}
+
+	enrollments := NewEnrollmentService(&fakeEnrollmentStore{}, notify)
+	enrollments.now = newTestEnrollmentService(nil).now
+	if _, err := enrollments.Create(ctx, validEnrollmentInput()); err != nil {
+		t.Fatalf("enrollment: %v", err)
+	}
+
+	if _, err := NewContactService(&fakeContactStore{}, notify).Create(ctx, validContactInput()); err != nil {
+		t.Fatalf("contact: %v", err)
+	}
+
+	review := ReviewInput{AuthorName: "Jane D.", Rating: intPtr(5), Comment: "Wonderful teachers."}
+	if _, err := NewReviewService(&fakeReviewStore{}, notify).Create(ctx, review); err != nil {
+		t.Fatalf("review: %v", err)
+	}
+
+	if got := strings.Join(notify.calls, ","); got != "tour,enrollment,contact,review" {
+		t.Errorf("notifications = %q, want one per request", got)
+	}
+}
+
+func TestNoNotificationWhenNotSaved(t *testing.T) {
+	ctx := context.Background()
+
+	// Invalid input: nothing saved, nothing sent.
+	notify := &fakeNotifier{}
+	in := validTourInput()
+	in.Email = "not-an-email"
+	tours := NewTourService(&fakeTourStore{}, notify)
+	tours.now = newTestTourService(nil).now
+	if _, err := tours.Create(ctx, in); err == nil {
+		t.Fatal("invalid input accepted")
+	}
+
+	// Database error: nothing saved, nothing sent.
+	failing := NewTourService(&fakeTourStore{err: errors.New("db down")}, notify)
+	failing.now = tours.now
+	if _, err := failing.Create(ctx, validTourInput()); err == nil {
+		t.Fatal("database error not returned")
+	}
+
+	if len(notify.calls) != 0 {
+		t.Errorf("notifications sent for unsaved requests: %v", notify.calls)
+	}
+}
+
+// A failed e-mail never fails the request: it is already saved and the
+// owner will see it in the admin area.
+func TestEmailFailureDoesNotFailTheRequest(t *testing.T) {
+	sender := &fakeSender{err: errors.New("provider down")}
+	notify := NewNotifications(sender, testOwners)
+
+	_, err := NewContactService(&fakeContactStore{}, notify).Create(context.Background(), validContactInput())
+	if err != nil {
+		t.Fatalf("Create failed because of the e-mail: %v", err)
+	}
+	if len(sender.ctxErr) != 2 {
+		t.Errorf("Send called %d times, want 2 (owner + confirmation)", len(sender.ctxErr))
+	}
+}
+
+// Names end up in e-mail subjects: a line break could add a header.
+func TestNamesMustBeASingleLine(t *testing.T) {
+	ctx := context.Background()
+	const bad = "Jane\nBcc: victim@example.com"
+
+	check := func(t *testing.T, err error, field string) {
+		t.Helper()
+		var invalid *ValidationError
+		if !errors.As(err, &invalid) {
+			t.Fatalf("error = %v, want a ValidationError", err)
+		}
+		if _, ok := invalid.Fields[field]; !ok {
+			t.Errorf("fields = %v, want an error on %q", invalid.Fields, field)
+		}
+	}
+
+	t.Run("tour parent_name", func(t *testing.T) {
+		in := validTourInput()
+		in.ParentName = bad
+		_, err := newTestTourService(&fakeTourStore{}).Create(ctx, in)
+		check(t, err, "parent_name")
+	})
+	t.Run("enrollment parent_name", func(t *testing.T) {
+		in := validEnrollmentInput()
+		in.ParentName = bad
+		_, err := newTestEnrollmentService(&fakeEnrollmentStore{}).Create(ctx, in)
+		check(t, err, "parent_name")
+	})
+	t.Run("enrollment child_first_name", func(t *testing.T) {
+		in := validEnrollmentInput()
+		in.ChildFirstName = "Lily\tRose"
+		_, err := newTestEnrollmentService(&fakeEnrollmentStore{}).Create(ctx, in)
+		check(t, err, "child_first_name")
+	})
+	t.Run("contact name", func(t *testing.T) {
+		in := validContactInput()
+		in.Name = bad
+		_, err := NewContactService(&fakeContactStore{}, nil).Create(ctx, in)
+		check(t, err, "name")
+	})
+	t.Run("review author_name", func(t *testing.T) {
+		in := ReviewInput{AuthorName: "Jane\r\nD.", Rating: intPtr(5), Comment: "Wonderful teachers."}
+		_, err := NewReviewService(&fakeReviewStore{}, nil).Create(ctx, in)
+		check(t, err, "author_name")
+	})
+}

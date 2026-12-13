@@ -2,12 +2,15 @@ package repository
 
 import (
 	"context"
+	"database/sql"
 	"os"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	_ "github.com/jackc/pgx/v5/stdlib" // registers the "pgx" database/sql driver
 	"github.com/joho/godotenv"
+	"github.com/pressly/goose/v3"
 
 	"github.com/siaka-s/kids-educare-academy/backend/internal/models"
 )
@@ -28,7 +31,61 @@ func testPool(t *testing.T) *pgxpool.Pool {
 		t.Fatalf("connect to test database: %v", err)
 	}
 	t.Cleanup(pool.Close)
+	lockTestDB(t, pool)
+	migrateTestDB(t, url)
 	return pool
+}
+
+// testDBLock is shared by every package whose tests use the test
+// database (see handlers/e2e_test.go): go test runs packages in parallel,
+// and they must not empty the same tables at the same time.
+const testDBLock = 20261213
+
+// lockTestDB holds a PostgreSQL advisory lock until the test ends.
+// It locks no table: it only makes these tests wait for each other.
+func lockTestDB(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	conn, err := pool.Acquire(context.Background())
+	if err != nil {
+		t.Fatalf("acquire connection: %v", err)
+	}
+	if _, err := conn.Exec(context.Background(), "SELECT pg_advisory_lock($1)", testDBLock); err != nil {
+		conn.Release()
+		t.Fatalf("lock test database: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = conn.Exec(context.Background(), "SELECT pg_advisory_unlock($1)", testDBLock)
+		conn.Release()
+	})
+}
+
+// migrateTestDB applies every migration to the test database.
+func migrateTestDB(t *testing.T, url string) {
+	t.Helper()
+	db, err := sql.Open("pgx", url)
+	if err != nil {
+		t.Fatalf("open test database: %v", err)
+	}
+	defer db.Close()
+	provider, err := goose.NewProvider(goose.DialectPostgres, db, os.DirFS("../../migrations"))
+	if err != nil {
+		t.Fatalf("load migrations: %v", err)
+	}
+	if _, err := provider.Up(context.Background()); err != nil {
+		t.Fatalf("apply migrations: %v", err)
+	}
+}
+
+// truncate empties tables at the end of a test.
+func truncate(t *testing.T, pool *pgxpool.Pool, tables ...string) {
+	t.Helper()
+	t.Cleanup(func() {
+		for _, table := range tables {
+			if _, err := pool.Exec(context.Background(), "TRUNCATE "+table); err != nil {
+				t.Errorf("truncate %s: %v", table, err)
+			}
+		}
+	})
 }
 
 func TestNewPoolRejectsBadURL(t *testing.T) {
