@@ -5,9 +5,11 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/siaka-s/kids-educare-academy/backend/internal/models"
 	"github.com/siaka-s/kids-educare-academy/backend/internal/services"
 )
 
@@ -56,8 +58,23 @@ func writeServiceError(c *gin.Context, action string, err error) {
 		})
 		return
 	}
+	if errors.Is(err, models.ErrNotFound) {
+		c.JSON(http.StatusNotFound, gin.H{"error": "This item does not exist (it may have been deleted)."})
+		return
+	}
 	slog.Error(action, "error", err)
 	c.JSON(http.StatusInternalServerError, gin.H{
 		"error": "Something went wrong. Please try again or call us.",
 	})
+}
+
+// pathID reads the :id of the URL. An ID that is not a positive number
+// cannot exist: it answers 404, like an unknown ID.
+func pathID(c *gin.Context) (int64, bool) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id < 1 {
+		c.JSON(http.StatusNotFound, gin.H{"error": "This item does not exist (it may have been deleted)."})
+		return 0, false
+	}
+	return id, true
 }

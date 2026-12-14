@@ -10,6 +10,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/joho/godotenv"
 )
@@ -25,7 +26,8 @@ type Config struct {
 	AppEnv         string
 	APIPort        string
 	DatabaseURL    string
-	AllowedOrigins []string // sites allowed to call the API from a browser (CORS)
+	AllowedOrigins []string      // sites allowed to call the API from a browser (CORS)
+	SessionTTL     time.Duration // how long an admin stays signed in
 
 	MailDriver               string   // how e-mails leave the API: only "console" for now
 	MailFrom                 string   // sender address of every e-mail
@@ -36,6 +38,13 @@ type Config struct {
 const (
 	// MailConsole prints e-mails in the terminal. Development only.
 	MailConsole = "console"
+)
+
+// Admin session lifetime: default and allowed range.
+const (
+	defaultSessionTTL = 12 * time.Hour
+	minSessionTTL     = 15 * time.Minute
+	maxSessionTTL     = 7 * 24 * time.Hour
 )
 
 // defaultDevOrigin is the Next.js development server.
@@ -88,12 +97,30 @@ func FromEnv() (*Config, error) {
 	}
 	cfg.AllowedOrigins = origins
 
+	ttl, err := parseSessionTTL(os.Getenv("SESSION_TTL"))
+	if err != nil {
+		errs = append(errs, err)
+	}
+	cfg.SessionTTL = ttl
+
 	errs = append(errs, readMail(cfg)...)
 
 	if len(errs) > 0 {
 		return nil, fmt.Errorf("invalid configuration: %w", errors.Join(errs...))
 	}
 	return cfg, nil
+}
+
+// parseSessionTTL reads a Go duration such as "12h" or "90m".
+func parseSessionTTL(raw string) (time.Duration, error) {
+	if strings.TrimSpace(raw) == "" {
+		return defaultSessionTTL, nil
+	}
+	ttl, err := time.ParseDuration(strings.TrimSpace(raw))
+	if err != nil || ttl < minSessionTTL || ttl > maxSessionTTL {
+		return 0, fmt.Errorf("SESSION_TTL must be a duration between %v and %v, such as 12h", minSessionTTL, maxSessionTTL)
+	}
+	return ttl, nil
 }
 
 // parseOrigins reads a comma-separated list of origins such as

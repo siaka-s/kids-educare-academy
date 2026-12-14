@@ -3,6 +3,7 @@ package config
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 // validEnv is a complete development configuration; each test changes a part.
@@ -18,7 +19,7 @@ func setEnv(t *testing.T, env map[string]string) {
 	t.Helper()
 	// Start from a clean environment for every variable we read.
 	for _, key := range []string{"APP_ENV", "API_PORT", "DATABASE_URL", "ALLOWED_ORIGINS",
-		"MAIL_DRIVER", "MAIL_FROM", "CLIENT_NOTIFICATION_EMAILS"} {
+		"MAIL_DRIVER", "MAIL_FROM", "CLIENT_NOTIFICATION_EMAILS", "SESSION_TTL"} {
 		t.Setenv(key, "")
 	}
 	for key, value := range env {
@@ -34,6 +35,9 @@ func TestFromEnvDefaults(t *testing.T) {
 	}
 	if cfg.APIPort != "8080" || cfg.AppEnv != EnvDevelopment || cfg.IsProduction() {
 		t.Errorf("APIPort = %q, AppEnv = %q", cfg.APIPort, cfg.AppEnv)
+	}
+	if cfg.SessionTTL != 12*time.Hour {
+		t.Errorf("SessionTTL = %v, want 12h", cfg.SessionTTL)
 	}
 	if cfg.MailDriver != MailConsole || cfg.MailFrom != "no-reply@kidseducareacademy.com" {
 		t.Errorf("MailDriver = %q, MailFrom = %q", cfg.MailDriver, cfg.MailFrom)
@@ -52,6 +56,9 @@ func TestFromEnvErrors(t *testing.T) {
 		{"missing DATABASE_URL", map[string]string{"DATABASE_URL": ""}, "DATABASE_URL is required"},
 		{"invalid APP_ENV", map[string]string{"APP_ENV": "staging"}, "APP_ENV must be"},
 		{"invalid API_PORT", map[string]string{"API_PORT": "abc"}, "API_PORT must be"},
+		{"SESSION_TTL not a duration", map[string]string{"SESSION_TTL": "12"}, "SESSION_TTL must be"},
+		{"SESSION_TTL too short", map[string]string{"SESSION_TTL": "5m"}, "SESSION_TTL must be"},
+		{"SESSION_TTL too long", map[string]string{"SESSION_TTL": "720h"}, "SESSION_TTL must be"},
 		{"console e-mails in production", map[string]string{
 			"APP_ENV": "production", "ALLOWED_ORIGINS": "https://kidseducareacademy.com",
 		}, "MAIL_DRIVER=console is not allowed in production"},
@@ -129,5 +136,18 @@ func TestParseOrigins(t *testing.T) {
 				t.Errorf("origins = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestFromEnvSessionTTL(t *testing.T) {
+	env := validEnv()
+	env["SESSION_TTL"] = "90m"
+	setEnv(t, env)
+	cfg, err := FromEnv()
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.SessionTTL != 90*time.Minute {
+		t.Errorf("SessionTTL = %v, want 1h30m", cfg.SessionTTL)
 	}
 }

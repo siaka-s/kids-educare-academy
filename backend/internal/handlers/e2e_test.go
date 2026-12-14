@@ -105,6 +105,8 @@ func newAPI(t *testing.T) *api {
 		Enrollments: services.NewEnrollmentService(repository.NewEnrollmentRepository(pool), notify),
 		Contacts:    services.NewContactService(repository.NewContactRepository(pool), notify),
 		Reviews:     services.NewReviewService(repository.NewReviewRepository(pool), notify),
+		Auth:        services.NewAuthService(repository.NewAdminRepository(pool), time.Hour),
+		TourAdmin:   services.NewTourAdminService(repository.NewTourRepository(pool)),
 	}, Options{AllowedOrigins: []string{"http://localhost:3000"}})
 
 	return &api{t: t, pool: pool, router: router, mails: mails}
@@ -442,5 +444,236 @@ func TestE2ERateLimit(t *testing.T) {
 	}
 	if n := a.rows("contact_messages"); n != FormBurst {
 		t.Errorf("%d messages saved, want %d", n, FormBurst)
+	}
+}
+
+// Sign in and out against the real database.
+func TestE2EAdminLoginLogout(t *testing.T) {
+	a := newAPI(t)
+	ctx := context.Background()
+	clearAdmins := func() {
+		if _, err := a.pool.Exec(ctx, "TRUNCATE admin_sessions, admin_users"); err != nil {
+			t.Fatalf("empty admin tables: %v", err)
+		}
+	}
+	clearAdmins()
+	t.Cleanup(clearAdmins)
+
+	if _, err := services.NewAdminService(repository.NewAdminRepository(a.pool)).
+		CreateAdmin(ctx, "robyn", "correct horse battery"); err != nil {
+		t.Fatalf("create admin: %v", err)
+	}
+	sessions := func() int {
+		var n int
+		if err := a.pool.QueryRow(ctx, "SELECT count(*) FROM admin_sessions").Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+
+	me := func(cookie *http.Cookie) int {
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/me", nil)
+		if cookie != nil {
+			req.AddCookie(cookie)
+		}
+		rec := httptest.NewRecorder()
+		a.router.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	if code := me(nil); code != http.StatusUnauthorized {
+		t.Errorf("/me before login: %d, want 401", code)
+	}
+
+	// Wrong password and unknown account: same answer, no session.
+	wrong := a.do(http.MethodPost, "/api/v1/admin/login", `{"username":"robyn","password":"not the password"}`)
+	unknown := a.do(http.MethodPost, "/api/v1/admin/login", `{"username":"nobody","password":"correct horse battery"}`)
+	wantCode(t, wrong, http.StatusUnauthorized)
+	wantCode(t, unknown, http.StatusUnauthorized)
+	if wrong.Body.String() != unknown.Body.String() {
+		t.Errorf("answers differ: %s / %s", wrong.Body.String(), unknown.Body.String())
+	}
+	if n := sessions(); n != 0 {
+		t.Fatalf("%d sessions after failed logins, want 0", n)
+	}
+
+	// Right password (username typed with a capital).
+	rec := a.do(http.MethodPost, "/api/v1/admin/login", `{"username":"Robyn","password":"correct horse battery"}`)
+	wantCode(t, rec, http.StatusOK)
+	cookies := rec.Result().Cookies()
+	if len(cookies) != 1 || cookies[0].Value == "" {
+		t.Fatalf("cookies = %v", cookies)
+	}
+	cookie := cookies[0]
+
+	var storedHash []byte
+	if err := a.pool.QueryRow(ctx, "SELECT token_hash FROM admin_sessions").Scan(&storedHash); err != nil {
+		t.Fatalf("read session: %v", err)
+	}
+	if string(storedHash) != string(services.HashToken(cookie.Value)) {
+		t.Error("the database does not hold the hash of the cookie's token")
+	}
+
+	if code := me(cookie); code != http.StatusOK {
+		t.Errorf("/me after login: %d, want 200", code)
+	}
+	if code := me(&http.Cookie{Name: cookie.Name, Value: cookie.Value + "x"}); code != http.StatusUnauthorized {
+		t.Errorf("/me with a modified token: %d, want 401", code)
+	}
+
+	// Once expired in the database, the same cookie no longer works.
+	if _, err := a.pool.Exec(ctx, "UPDATE admin_sessions SET expires_at = now() - interval '1 second'"); err != nil {
+		t.Fatal(err)
+	}
+	if code := me(cookie); code != http.StatusUnauthorized {
+		t.Errorf("/me with an expired session: %d, want 401", code)
+	}
+	if _, err := a.pool.Exec(ctx, "UPDATE admin_sessions SET expires_at = now() + interval '1 hour'"); err != nil {
+		t.Fatal(err)
+	}
+
+	// Sign out with the cookie: the session is gone.
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/logout", strings.NewReader("{}"))
+	req.Header.Set("Origin", "http://localhost:3000")
+	req.Header.Set("Content-Type", "application/json")
+	req.AddCookie(cookie)
+	out := httptest.NewRecorder()
+	a.router.ServeHTTP(out, req)
+	wantCode(t, out, http.StatusNoContent)
+	if n := sessions(); n != 0 {
+		t.Errorf("%d sessions after logout, want 0", n)
+	}
+	// A copy of the old cookie (kept by an attacker) is useless now.
+	if code := me(cookie); code != http.StatusUnauthorized {
+		t.Errorf("/me with the cookie after logout: %d, want 401", code)
+	}
+}
+
+// signIn creates an admin account and returns its session cookie.
+func (a *api) signIn() *http.Cookie {
+	a.t.Helper()
+	ctx := context.Background()
+	clear := func() {
+		if _, err := a.pool.Exec(ctx, "TRUNCATE admin_sessions, admin_users"); err != nil {
+			a.t.Fatalf("empty admin tables: %v", err)
+		}
+	}
+	clear()
+	a.t.Cleanup(clear)
+	if _, err := services.NewAdminService(repository.NewAdminRepository(a.pool)).
+		CreateAdmin(ctx, "robyn", "correct horse battery"); err != nil {
+		a.t.Fatalf("create admin: %v", err)
+	}
+	rec := a.do(http.MethodPost, "/api/v1/admin/login", `{"username":"robyn","password":"correct horse battery"}`)
+	wantCode(a.t, rec, http.StatusOK)
+	return rec.Result().Cookies()[0]
+}
+
+// admin sends a request as the signed-in admin (cookie nil: signed out).
+func (a *api) admin(cookie *http.Cookie, method, path, body string) *httptest.ResponseRecorder {
+	a.t.Helper()
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	req.Header.Set("Origin", "http://localhost:3000")
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if cookie != nil {
+		req.AddCookie(cookie)
+	}
+	rec := httptest.NewRecorder()
+	a.router.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestE2EAdminTours(t *testing.T) {
+	a := newAPI(t)
+
+	// Two requests from parents.
+	for _, name := range []string{"First Parent", "Second Parent"} {
+		wantCode(t, a.do(http.MethodPost, "/api/v1/tours", `{"parent_name":"`+name+`","email":"p@example.com",
+			"phone":"6147797283","preferred_date":"`+inDays(10)+`","preferred_time":"morning"}`), http.StatusCreated)
+	}
+	var firstID, secondID int64
+	if err := a.pool.QueryRow(context.Background(),
+		`SELECT min(id), max(id) FROM tour_requests`).Scan(&firstID, &secondID); err != nil {
+		t.Fatal(err)
+	}
+
+	// Signed out: every admin route is refused, nothing changes.
+	confirmBody := `{"status":"confirmed","confirmed_at":"` + inDays(5) + `T10:30"}`
+	for _, rec := range []*httptest.ResponseRecorder{
+		a.admin(nil, http.MethodGet, "/api/v1/admin/tours", ""),
+		a.admin(nil, http.MethodPatch, fmt.Sprintf("/api/v1/admin/tours/%d", firstID), confirmBody),
+	} {
+		wantCode(t, rec, http.StatusUnauthorized)
+	}
+
+	cookie := a.signIn()
+
+	// List: newest first, with the total.
+	rec := a.admin(cookie, http.MethodGet, "/api/v1/admin/tours", "")
+	wantCode(t, rec, http.StatusOK)
+	var list struct {
+		Tours []struct {
+			ID          int64   `json:"id"`
+			ParentName  string  `json:"parent_name"`
+			Status      string  `json:"status"`
+			ConfirmedAt *string `json:"confirmed_at"`
+			CreatedAt   string  `json:"created_at"`
+		} `json:"tours"`
+		Total int `json:"total"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if list.Total != 2 || len(list.Tours) != 2 || list.Tours[0].ParentName != "Second Parent" || list.Tours[0].Status != "pending" {
+		t.Fatalf("list = %+v", list)
+	}
+	// Ohio time: -05:00 in winter, -04:00 in summer.
+	if c := list.Tours[0].CreatedAt; !strings.HasSuffix(c, "-05:00") && !strings.HasSuffix(c, "-04:00") {
+		t.Errorf("created_at = %s, want Ohio time", c)
+	}
+
+	// Confirm the first one.
+	rec = a.admin(cookie, http.MethodPatch, fmt.Sprintf("/api/v1/admin/tours/%d", firstID), confirmBody)
+	wantCode(t, rec, http.StatusOK)
+	if !strings.Contains(rec.Body.String(), `"status":"confirmed"`) || !strings.Contains(rec.Body.String(), inDays(5)+"T10:30:00-0") {
+		t.Errorf("confirm answer = %s", rec.Body.String())
+	}
+
+	// Decline the second one.
+	wantCode(t, a.admin(cookie, http.MethodPatch, fmt.Sprintf("/api/v1/admin/tours/%d", secondID), `{"status":"declined"}`), http.StatusOK)
+
+	// Filter: only pending ones are left... none.
+	rec = a.admin(cookie, http.MethodGet, "/api/v1/admin/tours?status=pending", "")
+	wantCode(t, rec, http.StatusOK)
+	if strings.TrimSpace(rec.Body.String()) != `{"tours":[],"total":0}` {
+		t.Errorf("pending list = %s, want empty", rec.Body.String())
+	}
+
+	// Errors.
+	tests := []struct {
+		name, method, path, body string
+		code                     int
+	}{
+		{"unknown id", http.MethodPatch, "/api/v1/admin/tours/999999", `{"status":"declined"}`, http.StatusNotFound},
+		{"id not a number", http.MethodPatch, "/api/v1/admin/tours/abc", `{"status":"declined"}`, http.StatusNotFound},
+		{"back to pending", http.MethodPatch, fmt.Sprintf("/api/v1/admin/tours/%d", firstID), `{"status":"pending"}`, http.StatusBadRequest},
+		{"date in the past", http.MethodPatch, fmt.Sprintf("/api/v1/admin/tours/%d", firstID), `{"status":"confirmed","confirmed_at":"` + inDays(-1) + `T10:30"}`, http.StatusBadRequest},
+		{"bad status filter", http.MethodGet, "/api/v1/admin/tours?status=all", "", http.StatusBadRequest},
+		{"limit too high", http.MethodGet, "/api/v1/admin/tours?limit=1000", "", http.StatusBadRequest},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			wantCode(t, a.admin(cookie, tt.method, tt.path, tt.body), tt.code)
+		})
+	}
+
+	// The first tour is still confirmed: the refused requests changed nothing.
+	var status string
+	if err := a.pool.QueryRow(context.Background(), `SELECT status FROM tour_requests WHERE id = $1`, firstID).Scan(&status); err != nil {
+		t.Fatal(err)
+	}
+	if status != "confirmed" {
+		t.Errorf("first tour status = %q, want confirmed", status)
 	}
 }

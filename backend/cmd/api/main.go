@@ -53,6 +53,8 @@ func run() error {
 		Enrollments: services.NewEnrollmentService(repository.NewEnrollmentRepository(pool), notify),
 		Contacts:    services.NewContactService(repository.NewContactRepository(pool), notify),
 		Reviews:     services.NewReviewService(repository.NewReviewRepository(pool), notify),
+		Auth:        services.NewAuthService(repository.NewAdminRepository(pool), cfg.SessionTTL),
+		TourAdmin:   services.NewTourAdminService(repository.NewTourRepository(pool)),
 	}, handlers.Options{
 		Production:     cfg.IsProduction(),
 		AllowedOrigins: cfg.AllowedOrigins,

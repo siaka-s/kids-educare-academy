@@ -22,6 +22,8 @@ type Dependencies struct {
 	Enrollments EnrollmentCreator
 	Contacts    ContactCreator
 	Reviews     Reviews
+	Auth        Auth
+	TourAdmin   TourAdmin
 }
 
 // Options are the router settings that come from the configuration.
@@ -63,6 +65,20 @@ func NewRouter(deps Dependencies, opts Options) *gin.Engine {
 	forms.POST("/enrollments", NewEnrollmentHandler(deps.Enrollments).Create)
 	forms.POST("/contact", NewContactHandler(deps.Contacts).Create)
 	forms.POST("/reviews", reviews.Create)
+
+	// Admin sign-in, with its own stricter limit per IP.
+	auth := NewAuthHandler(deps.Auth, opts.Production)
+	admin := v1.Group("/admin")
+	admin.POST("/login", middleware.NewIPRateLimiter(LoginRefill, LoginBurst).Middleware(), auth.Login)
+	admin.POST("/logout", auth.Logout)
+
+	// Everything below requires a signed-in admin.
+	protected := admin.Group("", auth.RequireAdmin())
+	protected.GET("/me", auth.Me)
+
+	tours := NewAdminTourHandler(deps.TourAdmin)
+	protected.GET("/tours", tours.List)
+	protected.PATCH("/tours/:id", tours.Decide)
 
 	return router
 }
