@@ -94,7 +94,8 @@
   --accent-foreground: var(--brand-slate);
   --destructive: oklch(0.577 0.245 27.325);
   --border: color-mix(in oklch, var(--brand-sky) 30%, white);
-  --input: color-mix(in oklch, var(--brand-sky) 45%, white);
+  /* Field outlines: at least 3:1 on white (WCAG 1.4.11). */
+  --input: color-mix(in oklch, var(--brand-blue) 75%, white);
   --ring: var(--brand-blue);
   --radius: 0.75rem;
 

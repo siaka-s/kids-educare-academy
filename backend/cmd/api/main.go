@@ -54,7 +54,7 @@ func run() error {
 		Contacts:    services.NewContactService(repository.NewContactRepository(pool), notify),
 		Reviews:     services.NewReviewService(repository.NewReviewRepository(pool), notify),
 		Auth:        services.NewAuthService(repository.NewAdminRepository(pool), cfg.SessionTTL),
-		TourAdmin:   services.NewTourAdminService(repository.NewTourRepository(pool)),
+		TourAdmin:   services.NewTourAdminService(repository.NewTourRepository(pool), notify),
 	}, handlers.Options{
 		Production:     cfg.IsProduction(),
 		AllowedOrigins: cfg.AllowedOrigins,

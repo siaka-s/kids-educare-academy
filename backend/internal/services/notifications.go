@@ -9,10 +9,12 @@ import (
 	"github.com/siaka-s/kids-educare-academy/backend/internal/models"
 )
 
-// Notifier is told about every new request. *Notifications implements it;
-// tests use a fake. A nil Notifier sends nothing.
+// Notifier is told about every new request, and about tours the owner
+// confirms. *Notifications implements it; tests use a fake. A nil Notifier
+// sends nothing.
 type Notifier interface {
 	TourCreated(ctx context.Context, t *models.TourRequest)
+	TourConfirmed(ctx context.Context, t *models.TourRequest)
 	EnrollmentCreated(ctx context.Context, e *models.EnrollmentInquiry)
 	ContactCreated(ctx context.Context, m *models.ContactMessage)
 	ReviewCreated(ctx context.Context, r *models.Review)
@@ -41,6 +43,19 @@ func NewNotifications(sender mail.Sender, owners []string) *Notifications {
 func (n *Notifications) TourCreated(ctx context.Context, t *models.TourRequest) {
 	n.toOwner(ctx, "tour request", t.ID, t.Email, tourOwnerEmail(t))
 	n.toParent(ctx, "tour request", t.ID, t.Email, tourParentEmail(t))
+}
+
+// TourConfirmed tells the parent the date and time the owner confirmed
+// (also sent again when she changes the time).
+func (n *Notifications) TourConfirmed(ctx context.Context, t *models.TourRequest) {
+	e, ok := tourConfirmedEmail(t)
+	if !ok {
+		slog.Error("e-mail not sent", "email", "tour confirmed", "id", t.ID, "error", "no confirmed date")
+		return
+	}
+	n.send(ctx, "tour confirmed", t.ID, mail.Message{
+		To: []string{t.Email}, ReplyTo: n.owners[0], Subject: e.Subject, Text: e.Text,
+	})
 }
 
 // EnrollmentCreated notifies the owner and confirms to the parent.

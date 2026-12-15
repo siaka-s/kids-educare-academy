@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/siaka-s/kids-educare-academy/backend/internal/mail"
 	"github.com/siaka-s/kids-educare-academy/backend/internal/models"
@@ -148,6 +149,55 @@ func TestTourConfirmationWithoutPreferredTime(t *testing.T) {
 	mustContain(t, "confirmation", parent, "visit on Friday, January 15, 2027.\n")
 	if strings.Contains(parent, "preference") {
 		t.Errorf("confirmation mentions the missing preference:\n%s", parent)
+	}
+}
+
+func TestTourConfirmedEmail(t *testing.T) {
+	tests := []struct {
+		name     string
+		at       time.Time
+		day, hhm string
+	}{
+		// 14:30 UTC in January is 9:30 AM in Ohio (EST, UTC-5).
+		{"winter", time.Date(2027, time.January, 15, 14, 30, 0, 0, time.UTC), "Friday, January 15, 2027", "9:30 AM"},
+		// 18:00 UTC in July is 2:00 PM in Ohio (EDT, UTC-4).
+		{"summer", time.Date(2027, time.July, 1, 18, 0, 0, 0, time.UTC), "Thursday, July 1, 2027", "2:00 PM"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			n, sender := newTestNotifications()
+			tour := testTour()
+			tour.Status = models.TourConfirmed
+			tour.ConfirmedAt = &tt.at
+			n.TourConfirmed(context.Background(), tour)
+
+			if len(sender.sent) != 1 {
+				t.Fatalf("sent %d e-mails, want 1 (parent only)", len(sender.sent))
+			}
+			msg := sender.sent[0]
+			if len(msg.To) != 1 || msg.To[0] != "jane@example.com" {
+				t.Errorf("To = %v, want only the parent", msg.To)
+			}
+			if msg.ReplyTo != testOwners[0] {
+				t.Errorf("ReplyTo = %q, want the owner %q", msg.ReplyTo, testOwners[0])
+			}
+			if want := "Your visit is confirmed – " + tt.day + " at " + tt.hhm; msg.Subject != want {
+				t.Errorf("subject = %q, want %q", msg.Subject, want)
+			}
+			mustContain(t, "confirmed e-mail", msg.Text,
+				"Hi Jane,", "is confirmed", tt.day, tt.hhm+" (Ohio time)",
+				centerAddress, centerPhone1, centerPhone2)
+			mustNotEcho(t, msg)
+		})
+	}
+}
+
+// Without a confirmed date there is nothing to announce: no e-mail.
+func TestTourConfirmedWithoutDateSendsNothing(t *testing.T) {
+	n, sender := newTestNotifications()
+	n.TourConfirmed(context.Background(), testTour())
+	if len(sender.sent) != 0 {
+		t.Errorf("sent %d e-mails, want none", len(sender.sent))
 	}
 }
 
@@ -300,10 +350,17 @@ func TestDisplayNamesAreComplete(t *testing.T) {
 // ---------- services and notifications ----------
 
 // fakeNotifier records which notifications the services sent.
-type fakeNotifier struct{ calls []string }
+type fakeNotifier struct {
+	calls     []string
+	confirmed []*models.TourRequest
+}
 
 func (f *fakeNotifier) TourCreated(_ context.Context, t *models.TourRequest) {
 	f.calls = append(f.calls, "tour")
+}
+func (f *fakeNotifier) TourConfirmed(_ context.Context, t *models.TourRequest) {
+	f.calls = append(f.calls, "tour confirmed")
+	f.confirmed = append(f.confirmed, t)
 }
 func (f *fakeNotifier) EnrollmentCreated(_ context.Context, _ *models.EnrollmentInquiry) {
 	f.calls = append(f.calls, "enrollment")

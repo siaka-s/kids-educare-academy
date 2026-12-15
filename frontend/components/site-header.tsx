@@ -24,7 +24,8 @@ export function SiteHeader() {
           />
         </Link>
 
-        <nav aria-label="Main" className="hidden lg:block">
+        {/* The menu fills the space between logo and button, links evenly spread. */}
+        <nav aria-label="Main" className="hidden flex-1 lg:block lg:px-4 xl:px-10">
           <NavLinks layout="row" />
         </nav>
 

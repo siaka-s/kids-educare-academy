@@ -106,7 +106,7 @@ func newAPI(t *testing.T) *api {
 		Contacts:    services.NewContactService(repository.NewContactRepository(pool), notify),
 		Reviews:     services.NewReviewService(repository.NewReviewRepository(pool), notify),
 		Auth:        services.NewAuthService(repository.NewAdminRepository(pool), time.Hour),
-		TourAdmin:   services.NewTourAdminService(repository.NewTourRepository(pool)),
+		TourAdmin:   services.NewTourAdminService(repository.NewTourRepository(pool), notify),
 	}, Options{AllowedOrigins: []string{"http://localhost:3000"}})
 
 	return &api{t: t, pool: pool, router: router, mails: mails}
@@ -633,15 +633,32 @@ func TestE2EAdminTours(t *testing.T) {
 		t.Errorf("created_at = %s, want Ohio time", c)
 	}
 
-	// Confirm the first one.
+	// Confirm the first one: the parent gets one e-mail with the visit.
+	mailsBefore := a.mails.count()
 	rec = a.admin(cookie, http.MethodPatch, fmt.Sprintf("/api/v1/admin/tours/%d", firstID), confirmBody)
 	wantCode(t, rec, http.StatusOK)
 	if !strings.Contains(rec.Body.String(), `"status":"confirmed"`) || !strings.Contains(rec.Body.String(), inDays(5)+"T10:30:00-0") {
 		t.Errorf("confirm answer = %s", rec.Body.String())
 	}
 
-	// Decline the second one.
+	if got := a.mails.count() - mailsBefore; got != 1 {
+		t.Fatalf("confirming sent %d e-mails, want 1", got)
+	}
+	a.mails.mu.Lock()
+	confirmed := a.mails.sent[len(a.mails.sent)-1]
+	a.mails.mu.Unlock()
+	if len(confirmed.To) != 1 || confirmed.To[0] != "p@example.com" ||
+		!strings.HasPrefix(confirmed.Subject, "Your visit is confirmed") ||
+		!strings.Contains(confirmed.Text, "10:30 AM (Ohio time)") {
+		t.Errorf("confirmation e-mail = %+v", confirmed)
+	}
+
+	// Decline the second one: no e-mail (the owner tells the parent).
+	mailsBefore = a.mails.count()
 	wantCode(t, a.admin(cookie, http.MethodPatch, fmt.Sprintf("/api/v1/admin/tours/%d", secondID), `{"status":"declined"}`), http.StatusOK)
+	if got := a.mails.count() - mailsBefore; got != 0 {
+		t.Errorf("declining sent %d e-mails, want none", got)
+	}
 
 	// Filter: only pending ones are left... none.
 	rec = a.admin(cookie, http.MethodGet, "/api/v1/admin/tours?status=pending", "")

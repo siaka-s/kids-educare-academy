@@ -14,7 +14,10 @@ import (
 // make the site send the advert. They only repeat the first name and the
 // values chosen from lists (date, program).
 
-const longDate = "Monday, January 2, 2006"
+const (
+	longDate  = "Monday, January 2, 2006"
+	shortTime = "3:04 PM"
+)
 
 type email struct {
 	Subject string
@@ -51,6 +54,27 @@ func tourParentEmail(t *models.TourRequest) email {
 	b.WriteString("on a time that works for both of us.\n")
 	footer(&b)
 	return email{Subject: "We received your tour request – " + centerName, Text: b.String()}
+}
+
+// tourConfirmedEmail gives the parent the visit the owner confirmed, in
+// Ohio time. ok is false for a tour without a confirmed date.
+func tourConfirmedEmail(t *models.TourRequest) (e email, ok bool) {
+	if t.ConfirmedAt == nil {
+		return email{}, false
+	}
+	at := t.ConfirmedAt.In(centerLocation)
+	day, hour := at.Format(longDate), at.Format(shortTime)
+
+	var b strings.Builder
+	greeting(&b, t.ParentName)
+	b.WriteString("Good news: your visit to " + centerName + " is confirmed.\n\n")
+	field(&b, "Date", day)
+	field(&b, "Time", hour+" (Ohio time)")
+	field(&b, "Address", centerAddress)
+	b.WriteString("\nWe look forward to meeting you! If this time no longer works for you,\n")
+	b.WriteString("just let us know.\n")
+	footer(&b)
+	return email{Subject: "Your visit is confirmed – " + day + " at " + hour, Text: b.String()}, true
 }
 
 // ---------- enrollment inquiries ----------

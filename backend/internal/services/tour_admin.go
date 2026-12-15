@@ -50,13 +50,15 @@ type TourDecision struct {
 
 // TourAdminService lets the owner see and answer tour requests.
 type TourAdminService struct {
-	store TourAdminStore
-	now   func() time.Time
+	store  TourAdminStore
+	notify Notifier
+	now    func() time.Time
 }
 
-// NewTourAdminService returns a TourAdminService using store.
-func NewTourAdminService(store TourAdminStore) *TourAdminService {
-	return &TourAdminService{store: store, now: time.Now}
+// NewTourAdminService returns a TourAdminService using store; notify
+// e-mails the parent when a tour is confirmed.
+func NewTourAdminService(store TourAdminStore, notify Notifier) *TourAdminService {
+	return &TourAdminService{store: store, notify: notify, now: time.Now}
 }
 
 // List returns one page of tour requests, newest first.
@@ -112,6 +114,11 @@ func (s *TourAdminService) Decide(ctx context.Context, id int64, in TourDecision
 		return nil, fmt.Errorf("decide tour %d: %w", id, err)
 	}
 	inCenterTime(tour)
+	// Only once saved, and only for a confirmation: a declined or
+	// cancelled visit is announced by the owner herself.
+	if s.notify != nil && tour.Status == models.TourConfirmed {
+		s.notify.TourConfirmed(ctx, tour)
+	}
 	return tour, nil
 }
 

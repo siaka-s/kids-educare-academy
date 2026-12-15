@@ -10,7 +10,10 @@ type BookTourButtonProps = {
   className?: string;
 };
 
-// The main call to action of the site. Deep pink is reserved for it.
+/** Deep pink, reserved for the main action: requesting a tour. */
+export const ctaClassName = "bg-cta text-cta-foreground hover:bg-cta/90 focus-visible:ring-cta/50";
+
+// The main call to action of the site.
 // A link styled as a button: it leads to the tour request page.
 export function BookTourButton({ size = "lg", className }: BookTourButtonProps) {
   return (
@@ -18,7 +21,7 @@ export function BookTourButton({ size = "lg", className }: BookTourButtonProps) 
       href={siteConfig.bookTour.href}
       className={cn(
         buttonVariants({ size }),
-        "bg-cta text-cta-foreground hover:bg-cta/90 focus-visible:ring-cta/50",
+        ctaClassName,
         className,
       )}
     >

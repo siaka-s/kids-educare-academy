@@ -1,8 +1,5 @@
 import type { Metadata } from "next";
 import { Fredoka, Nunito } from "next/font/google";
-import { CallBar } from "@/components/call-bar";
-import { SiteFooter } from "@/components/site-footer";
-import { SiteHeader } from "@/components/site-header";
 
 import "./globals.css";
 
@@ -29,13 +26,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${nunito.variable} ${fredoka.variable} h-full antialiased`}
     >
-      {/* Bottom padding below 1024 px: room for the fixed call bar. */}
-      <body className="min-h-full flex flex-col pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-0">
-        <SiteHeader />
-        {children}
-        <SiteFooter />
-        <CallBar />
-      </body>
+      {/* Public pages: app/(site)/layout.tsx. Admin: app/admin/layout.tsx. */}
+      <body className="flex min-h-full flex-col">{children}</body>
     </html>
   );
 }

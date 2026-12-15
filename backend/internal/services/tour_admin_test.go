@@ -38,7 +38,7 @@ func (f *fakeTourAdminStore) DecideTour(_ context.Context, id int64, status mode
 }
 
 func newTestTourAdmin(store TourAdminStore) *TourAdminService {
-	s := NewTourAdminService(store)
+	s := NewTourAdminService(store, nil)
 	s.now = func() time.Time { return fixedNow } // 2027-01-10 23:30 in Ohio
 	return s
 }
@@ -195,5 +195,40 @@ func TestDecideTourNotFound(t *testing.T) {
 	_, err := newTestTourAdmin(store).Decide(context.Background(), 99, TourDecision{Status: "declined"})
 	if !errors.Is(err, models.ErrNotFound) {
 		t.Errorf("error = %v, want ErrNotFound", err)
+	}
+}
+
+// ---------- e-mail to the parent ----------
+
+// The parent is e-mailed only for a confirmation that was saved.
+func TestDecideTourNotifiesOnlySavedConfirmations(t *testing.T) {
+	tests := []struct {
+		name     string
+		storeErr error
+		in       TourDecision
+		want     int // e-mails
+	}{
+		{"confirmed", nil, TourDecision{Status: "confirmed", ConfirmedAt: "2027-01-15T10:30"}, 1},
+		{"declined", nil, TourDecision{Status: "declined"}, 0},
+		{"invalid", nil, TourDecision{Status: "confirmed", ConfirmedAt: "yesterday"}, 0},
+		{"not found", models.ErrNotFound, TourDecision{Status: "confirmed", ConfirmedAt: "2027-01-15T10:30"}, 0},
+		{"database error", errors.New("db down"), TourDecision{Status: "confirmed", ConfirmedAt: "2027-01-15T10:30"}, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			notify := &fakeNotifier{}
+			s := NewTourAdminService(&fakeTourAdminStore{err: tt.storeErr}, notify)
+			s.now = func() time.Time { return fixedNow }
+			_, _ = s.Decide(context.Background(), 12, tt.in)
+			if len(notify.confirmed) != tt.want {
+				t.Fatalf("parent e-mails = %d, want %d", len(notify.confirmed), tt.want)
+			}
+			if tt.want == 1 {
+				got := notify.confirmed[0]
+				if got.ID != 12 || got.ConfirmedAt == nil || got.ConfirmedAt.Format(time.RFC3339) != "2027-01-15T10:30:00-05:00" {
+					t.Errorf("notified tour %d at %v, want 12 at 10:30 Ohio time", got.ID, got.ConfirmedAt)
+				}
+			}
+		})
 	}
 }
