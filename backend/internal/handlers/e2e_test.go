@@ -100,13 +100,16 @@ func newAPI(t *testing.T) *api {
 	notify := services.NewNotifications(mails, []string{"owner1@example.com", "owner2@example.com"})
 	gin.SetMode(gin.TestMode)
 	router := NewRouter(Dependencies{
-		DB:          pool,
-		Tours:       services.NewTourService(repository.NewTourRepository(pool), notify),
-		Enrollments: services.NewEnrollmentService(repository.NewEnrollmentRepository(pool), notify),
-		Contacts:    services.NewContactService(repository.NewContactRepository(pool), notify),
-		Reviews:     services.NewReviewService(repository.NewReviewRepository(pool), notify),
-		Auth:        services.NewAuthService(repository.NewAdminRepository(pool), time.Hour),
-		TourAdmin:   services.NewTourAdminService(repository.NewTourRepository(pool), notify),
+		DB:              pool,
+		Tours:           services.NewTourService(repository.NewTourRepository(pool), notify),
+		Enrollments:     services.NewEnrollmentService(repository.NewEnrollmentRepository(pool), notify),
+		Contacts:        services.NewContactService(repository.NewContactRepository(pool), notify),
+		Reviews:         services.NewReviewService(repository.NewReviewRepository(pool), notify),
+		Auth:            services.NewAuthService(repository.NewAdminRepository(pool), time.Hour),
+		TourAdmin:       services.NewTourAdminService(repository.NewTourRepository(pool), notify),
+		EnrollmentAdmin: services.NewEnrollmentAdminService(repository.NewEnrollmentRepository(pool)),
+		ContactAdmin:    services.NewContactAdminService(repository.NewContactRepository(pool)),
+		ReviewAdmin:     services.NewReviewAdminService(repository.NewReviewRepository(pool)),
 	}, Options{AllowedOrigins: []string{"http://localhost:3000"}})
 
 	return &api{t: t, pool: pool, router: router, mails: mails}
@@ -693,4 +696,279 @@ func TestE2EAdminTours(t *testing.T) {
 	if status != "confirmed" {
 		t.Errorf("first tour status = %q, want confirmed", status)
 	}
+}
+
+func TestE2EAdminEnrollmentsAndContacts(t *testing.T) {
+	a := newAPI(t)
+
+	wantCode(t, a.do(http.MethodPost, "/api/v1/enrollments", `{"parent_name":"Jane Doe","email":"jane@example.com",
+		"phone":"6147797283","child_first_name":"Emma","child_age_months":14,"program":"toddler",
+		"desired_start_date":"`+inDays(30)+`"}`), http.StatusCreated)
+	wantCode(t, a.do(http.MethodPost, "/api/v1/contact",
+		`{"name":"John Roe","email":"john@example.com","message":"Do you have openings?"}`), http.StatusCreated)
+
+	var enrollmentID, contactID int64
+	if err := a.pool.QueryRow(context.Background(), `SELECT id FROM enrollment_inquiries`).Scan(&enrollmentID); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.pool.QueryRow(context.Background(), `SELECT id FROM contact_messages`).Scan(&contactID); err != nil {
+		t.Fatal(err)
+	}
+	enrollment := fmt.Sprintf("/api/v1/admin/enrollments/%d", enrollmentID)
+	contact := fmt.Sprintf("/api/v1/admin/contacts/%d", contactID)
+	handled := `{"status":"handled"}`
+
+	// Signed out: refused, nothing changes.
+	for _, rec := range []*httptest.ResponseRecorder{
+		a.admin(nil, http.MethodGet, "/api/v1/admin/enrollments", ""),
+		a.admin(nil, http.MethodPatch, enrollment, handled),
+		a.admin(nil, http.MethodGet, "/api/v1/admin/contacts", ""),
+		a.admin(nil, http.MethodPatch, contact, handled),
+	} {
+		wantCode(t, rec, http.StatusUnauthorized)
+	}
+
+	cookie := a.signIn()
+
+	// Lists, with every field and Ohio time.
+	rec := a.admin(cookie, http.MethodGet, "/api/v1/admin/enrollments?status=new", "")
+	wantCode(t, rec, http.StatusOK)
+	for _, part := range []string{`"total":1`, `"child_first_name":"Emma"`, `"child_age_months":14`,
+		`"program":"toddler"`, `"status":"new"`} {
+		if !strings.Contains(rec.Body.String(), part) {
+			t.Errorf("enrollments list misses %s: %s", part, rec.Body.String())
+		}
+	}
+	if !strings.Contains(rec.Body.String(), "-05:00") && !strings.Contains(rec.Body.String(), "-04:00") {
+		t.Errorf("enrollments list not in Ohio time: %s", rec.Body.String())
+	}
+	rec = a.admin(cookie, http.MethodGet, "/api/v1/admin/contacts", "")
+	wantCode(t, rec, http.StatusOK)
+	if !strings.Contains(rec.Body.String(), `"name":"John Roe"`) || !strings.Contains(rec.Body.String(), `"phone":null`) {
+		t.Errorf("contacts list = %s", rec.Body.String())
+	}
+
+	// Mark both handled: they leave the "new" lists.
+	for _, path := range []string{enrollment, contact} {
+		rec = a.admin(cookie, http.MethodPatch, path, handled)
+		wantCode(t, rec, http.StatusOK)
+		if !strings.Contains(rec.Body.String(), `"status":"handled"`) {
+			t.Errorf("PATCH %s = %s", path, rec.Body.String())
+		}
+	}
+	for _, path := range []string{"/api/v1/admin/enrollments?status=new", "/api/v1/admin/contacts?status=new"} {
+		rec = a.admin(cookie, http.MethodGet, path, "")
+		if !strings.Contains(rec.Body.String(), `"total":0`) {
+			t.Errorf("%s = %s, want none left", path, rec.Body.String())
+		}
+	}
+
+	// Undo: back to new.
+	rec = a.admin(cookie, http.MethodPatch, contact, `{"status":"new"}`)
+	wantCode(t, rec, http.StatusOK)
+
+	// Errors.
+	tests := []struct {
+		name, method, path, body string
+		code                     int
+	}{
+		{"unknown enrollment", http.MethodPatch, "/api/v1/admin/enrollments/999999", handled, http.StatusNotFound},
+		{"unknown contact", http.MethodPatch, "/api/v1/admin/contacts/999999", handled, http.StatusNotFound},
+		{"id not a number", http.MethodPatch, "/api/v1/admin/contacts/abc", handled, http.StatusNotFound},
+		{"bad status", http.MethodPatch, enrollment, `{"status":"done"}`, http.StatusBadRequest},
+		{"not JSON", http.MethodPatch, enrollment, `status=handled`, http.StatusBadRequest},
+		{"bad filter", http.MethodGet, "/api/v1/admin/contacts?status=pending", "", http.StatusBadRequest},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			wantCode(t, a.admin(cookie, tt.method, tt.path, tt.body), tt.code)
+		})
+	}
+}
+
+func TestE2EAdminReviews(t *testing.T) {
+	a := newAPI(t)
+
+	wantCode(t, a.do(http.MethodPost, "/api/v1/reviews",
+		`{"author_name":"Jane Doe","rating":5,"comment":"Our daughter loves it here."}`), http.StatusCreated)
+	var id int64
+	if err := a.pool.QueryRow(context.Background(), `SELECT id FROM reviews`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	review := fmt.Sprintf("/api/v1/admin/reviews/%d", id)
+	approve := `{"status":"approved"}`
+	public := func() string {
+		rec := a.do(http.MethodGet, "/api/v1/reviews", "")
+		wantCode(t, rec, http.StatusOK)
+		return rec.Body.String()
+	}
+
+	// Signed out: refused, nothing changes.
+	wantCode(t, a.admin(nil, http.MethodGet, "/api/v1/admin/reviews", ""), http.StatusUnauthorized)
+	wantCode(t, a.admin(nil, http.MethodPatch, review, approve), http.StatusUnauthorized)
+	if strings.Contains(public(), "Jane Doe") {
+		t.Fatal("pending review is public")
+	}
+
+	cookie := a.signIn()
+
+	// Pending list, Ohio time.
+	rec := a.admin(cookie, http.MethodGet, "/api/v1/admin/reviews?status=pending", "")
+	wantCode(t, rec, http.StatusOK)
+	for _, part := range []string{`"total":1`, `"author_name":"Jane Doe"`, `"rating":5`, `"status":"pending"`} {
+		if !strings.Contains(rec.Body.String(), part) {
+			t.Errorf("reviews list misses %s: %s", part, rec.Body.String())
+		}
+	}
+	if !strings.Contains(rec.Body.String(), "-05:00") && !strings.Contains(rec.Body.String(), "-04:00") {
+		t.Errorf("reviews list not in Ohio time: %s", rec.Body.String())
+	}
+
+	// Approve: published on the site.
+	rec = a.admin(cookie, http.MethodPatch, review, approve)
+	wantCode(t, rec, http.StatusOK)
+	if !strings.Contains(rec.Body.String(), `"status":"approved"`) {
+		t.Errorf("PATCH = %s", rec.Body.String())
+	}
+	if !strings.Contains(public(), "Jane Doe") {
+		t.Error("approved review not public")
+	}
+
+	// Taken down: gone from the site.
+	wantCode(t, a.admin(cookie, http.MethodPatch, review, `{"status":"rejected"}`), http.StatusOK)
+	if strings.Contains(public(), "Jane Doe") {
+		t.Error("rejected review still public")
+	}
+
+	tests := []struct {
+		name, method, path, body string
+		code                     int
+	}{
+		{"unknown review", http.MethodPatch, "/api/v1/admin/reviews/999999", approve, http.StatusNotFound},
+		{"back to pending", http.MethodPatch, review, `{"status":"pending"}`, http.StatusBadRequest},
+		{"not JSON", http.MethodPatch, review, `status=approved`, http.StatusBadRequest},
+		{"bad filter", http.MethodGet, "/api/v1/admin/reviews?status=new", "", http.StatusBadRequest},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			wantCode(t, a.admin(cookie, tt.method, tt.path, tt.body), tt.code)
+		})
+	}
+}
+
+func TestE2EAdminDelete(t *testing.T) {
+	a := newAPI(t)
+	ctx := context.Background()
+
+	wantCode(t, a.do(http.MethodPost, "/api/v1/tours", `{"parent_name":"Jane Doe","email":"p@example.com",
+		"phone":"6147797283","preferred_date":"`+inDays(10)+`","preferred_time":"morning"}`), http.StatusCreated)
+	wantCode(t, a.do(http.MethodPost, "/api/v1/enrollments", `{"parent_name":"Jane Doe","email":"jane@example.com",
+		"phone":"6147797283","child_first_name":"Emma","child_age_months":14,"program":"toddler",
+		"desired_start_date":"`+inDays(30)+`"}`), http.StatusCreated)
+	wantCode(t, a.do(http.MethodPost, "/api/v1/contact",
+		`{"name":"John Roe","email":"john@example.com","message":"Hello"}`), http.StatusCreated)
+
+	var paths []string
+	for _, tt := range []struct{ table, path string }{
+		{"tour_requests", "tours"}, {"enrollment_inquiries", "enrollments"}, {"contact_messages", "contacts"},
+	} {
+		var id int64
+		if err := a.pool.QueryRow(ctx, `SELECT id FROM `+tt.table).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		paths = append(paths, fmt.Sprintf("/api/v1/admin/%s/%d", tt.path, id))
+	}
+	count := func() int {
+		var n int
+		if err := a.pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM tour_requests)
+			+ (SELECT count(*) FROM enrollment_inquiries) + (SELECT count(*) FROM contact_messages)`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+
+	// Signed out, or from another site: refused, nothing deleted.
+	cookie := a.signIn()
+	for _, path := range paths {
+		wantCode(t, a.admin(nil, http.MethodDelete, path, ""), http.StatusUnauthorized)
+		req := httptest.NewRequest(http.MethodDelete, path, nil)
+		req.Header.Set("Origin", "https://evil.example")
+		req.AddCookie(cookie)
+		rec := httptest.NewRecorder()
+		a.router.ServeHTTP(rec, req)
+		wantCode(t, rec, http.StatusForbidden)
+	}
+	if n := count(); n != 3 {
+		t.Fatalf("%d rows left, want 3: nothing deleted yet", n)
+	}
+
+	// Signed in: deleted (204, no body), then gone (404).
+	for _, path := range paths {
+		rec := a.admin(cookie, http.MethodDelete, path, "")
+		wantCode(t, rec, http.StatusNoContent)
+		if rec.Body.Len() != 0 {
+			t.Errorf("DELETE %s body = %q, want none", path, rec.Body.String())
+		}
+		wantCode(t, a.admin(cookie, http.MethodDelete, path, ""), http.StatusNotFound)
+	}
+	if n := count(); n != 0 {
+		t.Errorf("%d rows left, want 0", n)
+	}
+	wantCode(t, a.admin(cookie, http.MethodDelete, "/api/v1/admin/tours/abc", ""), http.StatusNotFound)
+	// Reviews are moderated, not deleted.
+	wantCode(t, a.admin(cookie, http.MethodDelete, "/api/v1/admin/reviews/1", ""), http.StatusNotFound)
+}
+
+func TestE2EAdminToursExport(t *testing.T) {
+	a := newAPI(t)
+	wantCode(t, a.do(http.MethodPost, "/api/v1/tours", `{"parent_name":"Zoé Martin","email":"p@example.com",
+		"phone":"6147797283","preferred_date":"`+inDays(10)+`","preferred_time":"afternoon",
+		"message":"=1+1"}`), http.StatusCreated)
+	month := time.Now().In(mustOhio(t)).Format("2006-01")
+	path := "/api/v1/admin/tours/export?month=" + month
+
+	wantCode(t, a.admin(nil, http.MethodGet, path, ""), http.StatusUnauthorized)
+
+	cookie := a.signIn()
+	rec := a.admin(cookie, http.MethodGet, path, "")
+	wantCode(t, rec, http.StatusOK)
+	if ct := rec.Header().Get("Content-Type"); ct != "text/csv; charset=utf-8" {
+		t.Errorf("Content-Type = %q", ct)
+	}
+	if cd := rec.Header().Get("Content-Disposition"); cd != `attachment; filename="tour-requests-`+month+`.csv"` {
+		t.Errorf("Content-Disposition = %q", cd)
+	}
+	if cc := rec.Header().Get("Cache-Control"); cc != "no-store" {
+		t.Errorf("Cache-Control = %q, want no-store: the report holds personal data", cc)
+	}
+	body := rec.Body.String()
+	for _, part := range []string{"Received (Ohio time)", "Zoé Martin", "Afternoon", "Pending", "'=1+1"} {
+		if !strings.Contains(body, part) {
+			t.Errorf("report misses %q: %s", part, body)
+		}
+	}
+
+	// Another month: only the header.
+	rec = a.admin(cookie, http.MethodGet, "/api/v1/admin/tours/export?month=2001-01", "")
+	wantCode(t, rec, http.StatusOK)
+	if strings.Contains(rec.Body.String(), "Zoé") {
+		t.Error("request from another month in the report")
+	}
+
+	for _, bad := range []string{"", "?month=", "?month=2026-13", "?month=december"} {
+		rec = a.admin(cookie, http.MethodGet, "/api/v1/admin/tours/export"+bad, "")
+		wantCode(t, rec, http.StatusBadRequest)
+		if !strings.Contains(rec.Body.String(), `"month"`) {
+			t.Errorf("%q: %s, want an error on month", bad, rec.Body.String())
+		}
+	}
+}
+
+func mustOhio(t *testing.T) *time.Location {
+	t.Helper()
+	loc, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return loc
 }

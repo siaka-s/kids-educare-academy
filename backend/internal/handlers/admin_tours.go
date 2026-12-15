@@ -17,6 +17,8 @@ import (
 type TourAdmin interface {
 	List(ctx context.Context, in services.ListInput) (*services.TourList, error)
 	Decide(ctx context.Context, id int64, in services.TourDecision) (*models.TourRequest, error)
+	Delete(ctx context.Context, id int64) error
+	Export(ctx context.Context, month string) (*services.TourExport, error)
 }
 
 // AdminTourHandler serves the admin routes of tour requests.
@@ -63,4 +65,18 @@ func (h *AdminTourHandler) Decide(c *gin.Context) {
 	slog.Info("tour request decided", "id", tour.ID, "status", tour.Status,
 		"admin_id", middleware.CurrentAdmin(c).ID)
 	c.JSON(http.StatusOK, tour)
+}
+
+// Export serves GET /admin/tours/export?month=YYYY-MM: the monthly report
+// of tour requests, downloaded as a CSV file.
+func (h *AdminTourHandler) Export(c *gin.Context) {
+	export, err := h.tours.Export(c.Request.Context(), c.Query("month"))
+	if err != nil {
+		writeServiceError(c, "export tours", err)
+		return
+	}
+	slog.Info("tour report exported", "month", c.Query("month"), "count", export.Count,
+		"admin_id", middleware.CurrentAdmin(c).ID)
+	c.Header("Content-Disposition", `attachment; filename="`+export.Filename+`"`)
+	c.Data(http.StatusOK, "text/csv; charset=utf-8", export.Data)
 }

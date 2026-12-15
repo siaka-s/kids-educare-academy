@@ -94,3 +94,33 @@ func (r *TourRepository) DecideTour(ctx context.Context, id int64, status models
 	}
 	return &t, nil
 }
+
+// DeleteTour deletes a tour request for good, or returns models.ErrNotFound.
+func (r *TourRepository) DeleteTour(ctx context.Context, id int64) error {
+	return deleteByID(ctx, r.pool, "tour_requests", id)
+}
+
+// ListToursReceivedBetween returns every tour request received in
+// [from, to), oldest first, whatever its status. Used by the monthly report.
+func (r *TourRepository) ListToursReceivedBetween(ctx context.Context, from, to time.Time) ([]models.TourRequest, error) {
+	rows, err := r.pool.Query(ctx, `SELECT `+tourColumns+` FROM tour_requests
+		WHERE created_at >= $1 AND created_at < $2
+		ORDER BY created_at, id`, from, to)
+	if err != nil {
+		return nil, fmt.Errorf("list tour requests of a period: %w", err)
+	}
+	defer rows.Close()
+
+	tours := []models.TourRequest{}
+	for rows.Next() {
+		var t models.TourRequest
+		if err := scanTour(rows, &t); err != nil {
+			return nil, fmt.Errorf("scan tour request: %w", err)
+		}
+		tours = append(tours, t)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list tour requests of a period: %w", err)
+	}
+	return tours, nil
+}

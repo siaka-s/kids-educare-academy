@@ -48,13 +48,16 @@ func run() error {
 	notify := services.NewNotifications(sender, cfg.ClientNotificationEmails)
 
 	router := handlers.NewRouter(handlers.Dependencies{
-		DB:          pool,
-		Tours:       services.NewTourService(repository.NewTourRepository(pool), notify),
-		Enrollments: services.NewEnrollmentService(repository.NewEnrollmentRepository(pool), notify),
-		Contacts:    services.NewContactService(repository.NewContactRepository(pool), notify),
-		Reviews:     services.NewReviewService(repository.NewReviewRepository(pool), notify),
-		Auth:        services.NewAuthService(repository.NewAdminRepository(pool), cfg.SessionTTL),
-		TourAdmin:   services.NewTourAdminService(repository.NewTourRepository(pool), notify),
+		DB:              pool,
+		Tours:           services.NewTourService(repository.NewTourRepository(pool), notify),
+		Enrollments:     services.NewEnrollmentService(repository.NewEnrollmentRepository(pool), notify),
+		Contacts:        services.NewContactService(repository.NewContactRepository(pool), notify),
+		Reviews:         services.NewReviewService(repository.NewReviewRepository(pool), notify),
+		Auth:            services.NewAuthService(repository.NewAdminRepository(pool), cfg.SessionTTL),
+		TourAdmin:       services.NewTourAdminService(repository.NewTourRepository(pool), notify),
+		EnrollmentAdmin: services.NewEnrollmentAdminService(repository.NewEnrollmentRepository(pool)),
+		ContactAdmin:    services.NewContactAdminService(repository.NewContactRepository(pool)),
+		ReviewAdmin:     services.NewReviewAdminService(repository.NewReviewRepository(pool)),
 	}, handlers.Options{
 		Production:     cfg.IsProduction(),
 		AllowedOrigins: cfg.AllowedOrigins,

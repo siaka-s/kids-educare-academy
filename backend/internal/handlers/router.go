@@ -17,13 +17,16 @@ const (
 
 // Dependencies are the services the routes need.
 type Dependencies struct {
-	DB          Pinger
-	Tours       TourCreator
-	Enrollments EnrollmentCreator
-	Contacts    ContactCreator
-	Reviews     Reviews
-	Auth        Auth
-	TourAdmin   TourAdmin
+	DB              Pinger
+	Tours           TourCreator
+	Enrollments     EnrollmentCreator
+	Contacts        ContactCreator
+	Reviews         Reviews
+	Auth            Auth
+	TourAdmin       TourAdmin
+	EnrollmentAdmin EnrollmentAdmin
+	ContactAdmin    ContactAdmin
+	ReviewAdmin     ReviewAdmin
 }
 
 // Options are the router settings that come from the configuration.
@@ -78,7 +81,23 @@ func NewRouter(deps Dependencies, opts Options) *gin.Engine {
 
 	tours := NewAdminTourHandler(deps.TourAdmin)
 	protected.GET("/tours", tours.List)
+	protected.GET("/tours/export", tours.Export)
 	protected.PATCH("/tours/:id", tours.Decide)
+	protected.DELETE("/tours/:id", tours.Delete)
+
+	enrollments := NewAdminEnrollmentHandler(deps.EnrollmentAdmin)
+	protected.GET("/enrollments", enrollments.List)
+	protected.PATCH("/enrollments/:id", enrollments.SetStatus)
+	protected.DELETE("/enrollments/:id", enrollments.Delete)
+
+	contacts := NewAdminContactHandler(deps.ContactAdmin)
+	protected.GET("/contacts", contacts.List)
+	protected.PATCH("/contacts/:id", contacts.SetStatus)
+	protected.DELETE("/contacts/:id", contacts.Delete)
+
+	reviewAdmin := NewAdminReviewHandler(deps.ReviewAdmin)
+	protected.GET("/reviews", reviewAdmin.List)
+	protected.PATCH("/reviews/:id", reviewAdmin.SetStatus)
 
 	return router
 }

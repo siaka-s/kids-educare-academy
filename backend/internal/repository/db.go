@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/siaka-s/kids-educare-academy/backend/internal/models"
 )
 
 // NewPool opens a pool of PostgreSQL connections and checks that the
@@ -31,4 +33,17 @@ func NewPool(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 		return nil, fmt.Errorf("ping database: %w", err)
 	}
 	return pool, nil
+}
+
+// deleteByID deletes one row of table and returns models.ErrNotFound when
+// there is none. table always comes from this package, never from a request.
+func deleteByID(ctx context.Context, pool *pgxpool.Pool, table string, id int64) error {
+	tag, err := pool.Exec(ctx, `DELETE FROM `+table+` WHERE id = $1`, id)
+	if err != nil {
+		return fmt.Errorf("delete from %s: %w", table, err)
+	}
+	if tag.RowsAffected() == 0 {
+		return models.ErrNotFound
+	}
+	return nil
 }

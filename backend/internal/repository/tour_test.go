@@ -148,3 +148,46 @@ func tourIDs(tours []models.TourRequest) []int64 {
 	}
 	return out
 }
+
+func TestListToursReceivedBetween(t *testing.T) {
+	pool := testPool(t)
+	truncate(t, pool, "tour_requests")
+	repo := NewTourRepository(pool)
+	ctx := context.Background()
+
+	from := time.Date(2026, time.December, 1, 5, 0, 0, 0, time.UTC)
+	to := time.Date(2027, time.January, 1, 5, 0, 0, 0, time.UTC)
+	ids := map[string]int64{}
+	for name, at := range map[string]time.Time{
+		"before": from.Add(-time.Second),
+		"first":  from,
+		"last":   to.Add(-time.Second),
+		"after":  to,
+	} {
+		tr := &models.TourRequest{ParentName: name, Email: "p@example.com", Phone: "6147797283",
+			PreferredDate: models.NewDate(2027, time.January, 15), PreferredTime: models.TimeMorning}
+		if err := repo.CreateTour(ctx, tr); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `UPDATE tour_requests SET created_at = $2 WHERE id = $1`, tr.ID, at); err != nil {
+			t.Fatal(err)
+		}
+		ids[name] = tr.ID
+	}
+	if _, err := repo.DecideTour(ctx, ids["last"], models.TourDeclined, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := repo.ListToursReceivedBetween(ctx, from, to)
+	if err != nil {
+		t.Fatalf("ListToursReceivedBetween: %v", err)
+	}
+	// Start included, end excluded, oldest first, every status.
+	if len(got) != 2 || got[0].ID != ids["first"] || got[1].ID != ids["last"] || got[1].Status != models.TourDeclined {
+		t.Errorf("got %+v; want first then last (declined)", got)
+	}
+
+	if none, err := repo.ListToursReceivedBetween(ctx, to.AddDate(1, 0, 0), to.AddDate(1, 1, 0)); err != nil || none == nil || len(none) != 0 {
+		t.Errorf("empty period = %v, %v; want an empty, non-nil list", none, err)
+	}
+}

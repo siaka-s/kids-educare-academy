@@ -26,6 +26,8 @@ const confirmedAtLayout = "2006-01-02T15:04"
 type TourAdminStore interface {
 	ListTours(ctx context.Context, status models.TourStatus, limit, offset int) ([]models.TourRequest, int, error)
 	DecideTour(ctx context.Context, id int64, status models.TourStatus, confirmedAt *time.Time) (*models.TourRequest, error)
+	DeleteTour(ctx context.Context, id int64) error
+	ListToursReceivedBetween(ctx context.Context, from, to time.Time) ([]models.TourRequest, error)
 }
 
 // ListInput is the query string of an admin list: ?status=&limit=&offset=.

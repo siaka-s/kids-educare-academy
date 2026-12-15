@@ -10,9 +10,11 @@ import (
 )
 
 type fakeTourAdminStore struct {
-	tours []models.TourRequest
-	total int
-	err   error
+	from, to  time.Time
+	deletedID int64
+	tours     []models.TourRequest
+	total     int
+	err       error
 
 	// what the service asked for
 	listStatus    models.TourStatus
