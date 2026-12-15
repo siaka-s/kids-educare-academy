@@ -92,3 +92,11 @@ export function servingList(): string {
   const last = towns.pop();
   return `${towns.join(", ")} and ${last}`;
 }
+
+/**
+ * Google Maps embed (iframe) centered on the address, no API key needed.
+ * The address, not the name: the center has no Google Business profile yet.
+ */
+export function mapsEmbedUrl(): string {
+  return `https://www.google.com/maps?q=${encodeURIComponent(fullAddress())}&output=embed`;
+}

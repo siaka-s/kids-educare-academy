@@ -1,12 +1,13 @@
 "use client";
 
-import { CircleAlert, CircleCheck, LoaderCircle } from "lucide-react";
+import { ChevronDown, CircleAlert, CircleCheck, LoaderCircle } from "lucide-react";
 import { useEffect, useRef, type ComponentProps, type ReactNode, type Ref } from "react";
 import { cn } from "cn";
 
 import { Button } from "@/components/ui/button";
-import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldError, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
 import { siteConfig } from "@/lib/site-config";
 
@@ -109,6 +110,113 @@ export function TextareaField({
 
 /** Name of the trap field in the page (sent to the API as "website"). */
 export const HONEYPOT_NAME = "kea_trap";
+
+/**
+ * A labelled drop-down list. Native <select>: on phones it opens the
+ * system picker, the easiest to use with a thumb.
+ */
+export function SelectField({
+  name,
+  label,
+  description,
+  error,
+  optional,
+  placeholder,
+  options,
+  className,
+  ...selectProps
+}: FieldBaseProps &
+  Omit<ComponentProps<"select">, "name" | "id" | "children"> & {
+    /** First, empty choice ("Select…"). */
+    placeholder: string;
+    options: { value: string; label: string }[];
+  }) {
+  const ids = useFieldIds(name);
+  return (
+    <FieldFrame ids={ids} name={name} label={label} optional={optional} description={description} error={error}>
+      <div className="relative">
+        <select
+          id={ids.id}
+          name={name}
+          required={!optional}
+          defaultValue=""
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy(ids, description, error)}
+          className={cn(
+            "h-11 w-full appearance-none rounded-lg border border-input bg-background pr-10 pl-3 text-base outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20",
+            className,
+          )}
+          {...selectProps}
+        >
+          <option value="" disabled>
+            {placeholder}
+          </option>
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+        <ChevronDown
+          className="pointer-events-none absolute top-1/2 right-3 size-5 -translate-y-1/2 text-muted-foreground"
+          aria-hidden
+        />
+      </div>
+    </FieldFrame>
+  );
+}
+
+/**
+ * A choice among a few options, shown as large cards (radio buttons):
+ * every option visible at once, the whole card is the touch target.
+ */
+export function ChoiceField<T extends string>({
+  name,
+  legend,
+  options,
+  value,
+  onValueChange,
+  error,
+  className,
+}: {
+  name: string;
+  legend: string;
+  options: { value: T; label: string; hint?: string }[];
+  /** null: nothing chosen yet. */
+  value: T | null;
+  onValueChange: (value: T) => void;
+  error?: string;
+  /** Grid of the cards (columns per screen width). */
+  className?: string;
+}) {
+  const errorId = `field-${name}-error`;
+  return (
+    <FieldSet data-invalid={error ? true : undefined}>
+      <FieldLegend className="text-base font-medium">{legend}</FieldLegend>
+      <RadioGroup
+        name={name}
+        value={value}
+        onValueChange={(next) => onValueChange(next as T)}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? errorId : undefined}
+        className={cn("grid gap-3", className)}
+      >
+        {options.map((option) => (
+          <FieldLabel key={option.value} htmlFor={`${name}-${option.value}`} className="w-full">
+            <Field orientation="horizontal" className="min-h-14 items-center">
+              <RadioGroupItem id={`${name}-${option.value}`} value={option.value} />
+              <span className="flex flex-col gap-0.5">
+                <span className="text-base font-medium">{option.label}</span>
+                {option.hint && <span className="text-sm font-normal text-muted-foreground">{option.hint}</span>}
+              </span>
+            </Field>
+          </FieldLabel>
+        ))}
+      </RadioGroup>
+      {error && <FieldError id={errorId}>{error}</FieldError>}
+    </FieldSet>
+  );
+}
 
 /**
  * Trap for spam robots: hidden from people (and screen readers), but robots

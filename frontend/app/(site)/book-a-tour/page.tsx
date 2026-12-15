@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { CalendarCheck, PhoneCall, Smile } from "lucide-react";
 
 import { TourRequestForm } from "@/components/forms/tour-request-form";
@@ -26,6 +27,13 @@ export default function BookATourPage() {
           <p className="text-lg md:text-xl">
             Come and see where your child will learn and play. Tell us when you would like to visit,
             and we will get back to you to confirm.
+          </p>
+          <p className="text-muted-foreground">
+            Ready to enroll?{" "}
+            <Link href="/enrollment" className="font-semibold text-primary underline underline-offset-4">
+              Send an enrollment inquiry
+            </Link>
+            .
           </p>
         </header>
 

@@ -57,7 +57,8 @@ export type EnrollmentInput = Honeypot & {
   email: string;
   phone: string;
   child_first_name: string;
-  child_age_months: number;
+  /** null: not chosen (the API then asks for it); 0: under 1 month. */
+  child_age_months: number | null;
   program: ProgramId;
   desired_start_date: string; // "YYYY-MM-DD"
   message?: string;
@@ -72,7 +73,8 @@ export type ContactInput = Honeypot & {
 
 export type ReviewInput = Honeypot & {
   author_name: string;
-  rating: number; // 1 to 5
+  /** 1 to 5; null: not chosen (the API then asks for it). */
+  rating: number | null;
   comment: string;
 };
 

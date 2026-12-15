@@ -17,6 +17,8 @@ export function useFormSubmit<T>(send: (input: T) => Promise<unknown>) {
   const [status, setStatus] = useState<FormStatus>("idle");
   const [message, setMessage] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  // Bumped after each failed send: moves the focus to the first error.
+  const [focusRequest, setFocusRequest] = useState(0);
   const formRef = useRef<HTMLFormElement>(null);
   const alertRef = useRef<HTMLDivElement>(null);
 
@@ -36,14 +38,37 @@ export function useFormSubmit<T>(send: (input: T) => Promise<unknown>) {
       setFieldErrors(apiError.fields);
       setMessage(apiError.message);
       setStatus("error");
+      setFocusRequest((n) => n + 1);
     }
   }
 
+  /**
+   * Called when the visitor edits a field: its error goes away at once.
+   * Once every rejected field is edited, the banner above goes too.
+   */
+  function clearFieldError(name: string) {
+    if (!(name in fieldErrors)) return;
+    const rest = { ...fieldErrors };
+    delete rest[name];
+    setFieldErrors(rest);
+    if (Object.keys(rest).length === 0) {
+      setMessage(null);
+      setStatus("idle");
+    }
+  }
+
+  /** For the <form onChange>: every field edit bubbles up to it. */
+  function handleFieldChange(event: { target: EventTarget }) {
+    const name = (event.target as HTMLInputElement).name;
+    if (name) clearFieldError(name);
+  }
+
+  // Focus only right after a failed send, not after each field edit.
   useEffect(() => {
-    if (status !== "error") return;
+    if (focusRequest === 0) return;
     const firstInvalid = formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
     (firstInvalid ?? alertRef.current)?.focus();
-  }, [status, fieldErrors]);
+  }, [focusRequest]);
 
-  return { status, message, fieldErrors, submit, formRef, alertRef };
+  return { status, message, fieldErrors, submit, clearFieldError, handleFieldChange, formRef, alertRef };
 }
