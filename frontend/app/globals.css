@@ -1,0 +1,157 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/* No dark theme on this site: "dark:" classes of shadcn components only
+   apply under a .dark class, which is never set. */
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-nunito);
+  --font-heading: var(--font-fredoka);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-cta: var(--cta);
+  --color-cta-foreground: var(--cta-foreground);
+  --color-sky: var(--brand-sky);
+  --color-sky-soft: var(--brand-sky-soft);
+  --color-pink: var(--brand-pink);
+  --color-pink-soft: var(--brand-pink-soft);
+  --color-sun: var(--brand-sun);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/*
+ * Kids Educare Academy palette (provisional, until the logo is delivered).
+ * Every color of the site is defined here, once. Components only use the
+ * theme names (bg-primary, text-muted-foreground, bg-cta...), never a code.
+ * Contrast of every text/background pair used: at least 4.5:1 (WCAG AA).
+ */
+:root {
+  /* Brand */
+  --brand-sky: #4fb3e8; /* decor only: never text, never behind white text */
+  --brand-blue: #1d6fa5; /* buttons, links, titles */
+  --brand-pink: #f48fb1; /* decor only */
+  --brand-pink-deep: #c2185b; /* "Book a Tour" only */
+  --brand-sun: #ffc94a; /* review stars, small details: never text */
+
+  /* Neutrals */
+  --brand-white: #ffffff;
+  --brand-sky-soft: #eef8fd; /* alternate sections */
+  --brand-pink-soft: #fdeef4; /* boxes, cards */
+  --brand-slate: #1f2937; /* main text */
+  --brand-gray: #4b5563; /* secondary text (7:1 on white and sky-soft) */
+
+  /* shadcn/ui theme */
+  --background: var(--brand-white);
+  --foreground: var(--brand-slate);
+  --card: var(--brand-white);
+  --card-foreground: var(--brand-slate);
+  --popover: var(--brand-white);
+  --popover-foreground: var(--brand-slate);
+  --primary: var(--brand-blue);
+  --primary-foreground: var(--brand-white);
+  --secondary: var(--brand-sky-soft);
+  --secondary-foreground: var(--brand-blue);
+  --muted: var(--brand-sky-soft);
+  --muted-foreground: var(--brand-gray);
+  --accent: var(--brand-pink-soft);
+  --accent-foreground: var(--brand-slate);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: color-mix(in oklch, var(--brand-sky) 30%, white);
+  --input: color-mix(in oklch, var(--brand-sky) 45%, white);
+  --ring: var(--brand-blue);
+  --radius: 0.75rem;
+
+  /* Main call to action ("Book a Tour") */
+  --cta: var(--brand-pink-deep);
+  --cta-foreground: var(--brand-white);
+
+  /* Charts (admin dashboard) */
+  --chart-1: var(--brand-blue);
+  --chart-2: var(--brand-pink-deep);
+  --chart-3: var(--brand-sky);
+  --chart-4: var(--brand-pink);
+  --chart-5: var(--brand-sun);
+
+  /* Sidebar (admin area) */
+  --sidebar: var(--brand-sky-soft);
+  --sidebar-foreground: var(--brand-slate);
+  --sidebar-primary: var(--brand-blue);
+  --sidebar-primary-foreground: var(--brand-white);
+  --sidebar-accent: var(--brand-white);
+  --sidebar-accent-foreground: var(--brand-slate);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--brand-blue);
+}
+
+/*
+ * Width of the site's content, defined once: up to 1536 px, with side
+ * margins that grow with the screen. Images and colored sections can go
+ * edge to edge by staying outside this container.
+ */
+@utility page-container {
+  margin-inline: auto;
+  width: 100%;
+  max-width: 96rem;
+  padding-inline: 1rem;
+  @media (width >= 40rem) {
+    padding-inline: 1.5rem;
+  }
+  @media (width >= 64rem) {
+    padding-inline: 2.5rem;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply font-heading;
+  }
+}

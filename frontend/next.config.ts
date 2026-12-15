@@ -1,0 +1,25 @@
+import type { NextConfig } from "next";
+
+// Address of the Go API as seen from the Next.js server.
+// Development default: the API started with `go run ./cmd/api`.
+const apiInternalUrl = process.env.API_INTERNAL_URL ?? "http://localhost:8080";
+
+const nextConfig: NextConfig = {
+  // The browser always calls /api/... on the site itself, as in production
+  // where the reverse proxy sends /api/* to Go. Here Next.js forwards it.
+  async rewrites() {
+    return [{ source: "/api/:path*", destination: `${apiInternalUrl}/api/:path*` }];
+  },
+  cacheComponents: true,
+  partialPrefetching: true,
+  turbopack: {
+    rules: {
+      "*.css": {
+        loaders: ["@tailwindcss/turbopack"],
+        as: "*.css",
+      },
+    },
+  },
+};
+
+export default nextConfig;
