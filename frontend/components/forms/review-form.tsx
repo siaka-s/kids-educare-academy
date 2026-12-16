@@ -19,7 +19,7 @@ import { useFormSubmit } from "@/lib/use-form-submit";
 // New review. Published only after the owner approves it (admin area).
 export function ReviewForm() {
   const { status, message, fieldErrors, submit, clearFieldError, handleFieldChange, formRef, alertRef } =
-    useFormSubmit(api.submitReview);
+    useFormSubmit(api.submitReview, "review");
   const [rating, setRating] = useState<number | null>(null);
 
   if (status === "success") {

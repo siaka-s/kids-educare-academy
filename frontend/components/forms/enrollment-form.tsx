@@ -40,7 +40,7 @@ const noSubscribe = () => () => {};
 // the minimum about the child (first name, age): these are a minor's data.
 export function EnrollmentForm() {
   const { status, message, fieldErrors, submit, clearFieldError, handleFieldChange, formRef, alertRef } =
-    useFormSubmit(api.submitEnrollment);
+    useFormSubmit(api.submitEnrollment, "enrollment");
   const [program, setProgram] = useState<ProgramId | null>(null);
   // Today is only known in the browser (the page itself stays static).
   const minDate = useSyncExternalStore(noSubscribe, () => ohioDate(), () => undefined);

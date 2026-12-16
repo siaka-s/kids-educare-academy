@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { trackFormSent, type TrackedForm } from "@/lib/analytics";
 import { ApiError } from "@/lib/api";
 
 export type FormStatus = "idle" | "submitting" | "success" | "error";
@@ -55,7 +56,7 @@ function fieldMessage(field: Field): string {
  * incomplete form sends no request (every request counts toward the
  * anti-spam limit per IP). The API still checks everything.
  */
-export function useFormSubmit<T>(send: (input: T) => Promise<unknown>) {
+export function useFormSubmit<T>(send: (input: T) => Promise<unknown>, form?: TrackedForm) {
   const [status, setStatus] = useState<FormStatus>("idle");
   const [message, setMessage] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -80,6 +81,8 @@ export function useFormSubmit<T>(send: (input: T) => Promise<unknown>) {
     try {
       await send(input);
       setStatus("success");
+      // Public forms only, after a successful send (and only if accepted).
+      if (form) trackFormSent(form);
     } catch (err) {
       const apiError =
         err instanceof ApiError

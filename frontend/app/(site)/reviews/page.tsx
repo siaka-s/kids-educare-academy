@@ -5,12 +5,14 @@ import { Suspense } from "react";
 import { ReviewForm } from "@/components/forms/review-form";
 import { ReviewList, ReviewListFallback } from "@/components/review-list";
 import { buttonVariants } from "@/components/ui/button";
+import { pageMetadata } from "@/lib/seo";
 import { siteConfig } from "@/lib/site-config";
 
-export const metadata: Metadata = {
-  title: `Reviews | ${siteConfig.name}`,
+export const metadata: Metadata = pageMetadata({
+  title: "Reviews",
   description: `Read what families say about ${siteConfig.name}, child care in ${siteConfig.address.city}, Ohio, and share your own experience.`,
-};
+  path: "/reviews",
+});
 
 // Mobile first: on phones, title, a button down to the form, the reviews,
 // then the form. From lg: reviews on the left, the form on the right,

@@ -157,6 +157,12 @@
   }
 }
 
+/* Cookie banner: sent in the HTML, hidden before painting when the visitor
+   already chose (see consentHeadScript in lib/analytics.ts). */
+html[data-consent-chosen] [data-consent-pending] {
+  display: none;
+}
+
 /* "Reduce motion" turned on: CSS transitions and animations (menu panel,
    hovers, spinners) end at once. Motion animations follow MotionProvider. */
 @media (prefers-reduced-motion: reduce) {

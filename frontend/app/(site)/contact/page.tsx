@@ -2,13 +2,16 @@ import type { Metadata } from "next";
 import { Clock, MapPin, Navigation, Phone } from "lucide-react";
 
 import { ContactForm } from "@/components/forms/contact-form";
+import { ServiceArea } from "@/components/service-area";
 import { buttonVariants } from "@/components/ui/button";
+import { pageMetadata } from "@/lib/seo";
 import { fullAddress, mapsEmbedUrl, mapsUrl, servingList, siteConfig } from "@/lib/site-config";
 
-export const metadata: Metadata = {
-  title: `Contact | ${siteConfig.name}`,
-  description: `Call, visit or write to ${siteConfig.name}, ${fullAddress()}. Open ${siteConfig.hours.days}, ${siteConfig.hours.time}.`,
-};
+export const metadata: Metadata = pageMetadata({
+  title: "Contact",
+  description: `Call, visit or write to ${siteConfig.name}, ${fullAddress()}. Open ${siteConfig.hours.days}, ${siteConfig.hours.time}. Serving ${servingList()}.`,
+  path: "/contact",
+});
 
 const cardClassName = "flex flex-col gap-3 rounded-2xl bg-background p-5 md:p-6";
 
@@ -91,7 +94,6 @@ export default function ContactPage() {
                 <br />
                 <span className="font-semibold">{siteConfig.hours.time}</span>
               </p>
-              <p className="text-sm text-muted-foreground">Serving families in {servingList()}.</p>
             </section>
           </div>
 
@@ -102,15 +104,19 @@ export default function ContactPage() {
             <ContactForm />
           </section>
 
-          {/* Loaded only when scrolled near (lazy): lighter on phones. */}
-          <div className="overflow-hidden rounded-2xl bg-background lg:col-start-1 lg:row-start-2">
-            <iframe
-              src={mapsEmbedUrl()}
-              title={`Map: ${siteConfig.name}, ${fullAddress()}`}
-              loading="lazy"
-              allowFullScreen
-              className="aspect-4/3 w-full border-0 md:aspect-video"
-            />
+          {/* The map and the nearby towns share the left column, under the cards. */}
+          <div className="flex flex-col gap-6 lg:col-start-1 lg:row-start-2">
+            {/* Loaded only when scrolled near (lazy): lighter on phones. */}
+            <div className="overflow-hidden rounded-2xl bg-background">
+              <iframe
+                src={mapsEmbedUrl()}
+                title={`Map: ${siteConfig.name}, ${fullAddress()}`}
+                loading="lazy"
+                allowFullScreen
+                className="aspect-4/3 w-full border-0 md:aspect-video"
+              />
+            </div>
+            <ServiceArea className="rounded-2xl bg-background p-5 md:p-6" />
           </div>
         </div>
       </div>

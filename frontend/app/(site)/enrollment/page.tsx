@@ -3,12 +3,14 @@ import Link from "next/link";
 import { CalendarHeart, ClipboardList, PhoneCall } from "lucide-react";
 
 import { EnrollmentForm } from "@/components/forms/enrollment-form";
+import { pageMetadata } from "@/lib/seo";
 import { siteConfig } from "@/lib/site-config";
 
-export const metadata: Metadata = {
-  title: `Enrollment | ${siteConfig.name}`,
+export const metadata: Metadata = pageMetadata({
+  title: "Enrollment",
   description: `Enroll your child at ${siteConfig.name} in ${siteConfig.address.city}, Ohio: infant care, toddler care, preschool, school-age, before and after school, and summer camp. Send us a quick inquiry.`,
-};
+  path: "/enrollment",
+});
 
 // Mobile first: one column on phones (title, steps, form, phones);
 // from lg, the form on the left and the steps and phones on the right.

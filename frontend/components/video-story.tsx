@@ -42,6 +42,9 @@ export function VideoStory({ video: id, variant = "card", className }: VideoStor
     document.documentElement.style.overflow = "hidden";
     const player = videoRef.current;
     if (player) {
+      // Set here, not as an attribute: a poster attribute is downloaded with
+      // the page, even when nobody opens the video.
+      player.poster ||= video.poster.src;
       player.currentTime = 0;
       void player.play().catch(() => {
         // Autoplay refused (rare, e.g. low-power mode): the controls stay usable.
@@ -123,7 +126,6 @@ export function VideoStory({ video: id, variant = "card", className }: VideoStor
         <video
           ref={videoRef}
           src={video.src}
-          poster={video.poster.src}
           preload="none"
           controls
           playsInline

@@ -32,7 +32,7 @@ const noSubscribe = () => () => {};
 // suggests a day, and the center calls or e-mails back to confirm a time.
 export function TourRequestForm() {
   const { status, message, fieldErrors, submit, clearFieldError, handleFieldChange, formRef, alertRef } =
-    useFormSubmit(api.submitTour);
+    useFormSubmit(api.submitTour, "tour");
   const [preferredTime, setPreferredTime] = useState<PreferredTime>("no_preference");
   // Today's date is only known in the browser. On the server the limits are
   // left out, so the page itself stays static (see the Next.js docs on Date

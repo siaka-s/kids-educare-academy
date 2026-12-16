@@ -9,12 +9,14 @@ import { Reveal } from "@/components/reveal";
 import { VideoStory } from "@/components/video-story";
 import { buttonVariants } from "@/components/ui/button";
 import { programDetails } from "@/lib/program-details";
+import { pageMetadata } from "@/lib/seo";
 import { siteConfig, servingList, type Program } from "@/lib/site-config";
 
-export const metadata: Metadata = {
-  title: `Programs | ${siteConfig.name}`,
+export const metadata: Metadata = pageMetadata({
+  title: "Programs",
   description: `Infant care, toddler care, preschool and Pre-K, school-age care, before and after school care and summer camp at ${siteConfig.name} in ${siteConfig.address.city}, Ohio. Serving ${servingList()}.`,
-};
+  path: "/programs",
+});
 
 // Mobile first: on phones, each program is a photo then its text. From md,
 // photo and text side by side, on alternating sides and backgrounds.

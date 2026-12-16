@@ -26,6 +26,10 @@ export type Program = {
 
 export const siteConfig = {
   name: "Kids Educare Academy",
+  // Public address of the site (canonical links, sitemap, Open Graph, JSON-LD).
+  url: "https://kidseducareacademy.net",
+  // Short pitch, reused in page descriptions and structured data.
+  tagline: "Child care in Etna, Ohio, for infants, toddlers, preschoolers and school-age children.",
 
   address: {
     street: "12958 National Rd SW, Unit C",
@@ -39,6 +43,7 @@ export const siteConfig = {
     days: "Monday to Friday",
     time: "7:00 AM to 6:00 PM",
     // Machine-readable, for JSON-LD (schema.org).
+    dayOfWeek: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"],
     opens: "07:00",
     closes: "18:00",
   },
@@ -84,6 +89,13 @@ export function fullAddress(): string {
 /** Google Maps link to the center (opens the app on phones). */
 export function mapsUrl(): string {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${siteConfig.name}, ${fullAddress()}`)}`;
+}
+
+/** Google Maps directions from a nearby town to the center. */
+export function directionsFromUrl(town: string): string {
+  const origin = `${town}, ${siteConfig.address.region}`;
+  const destination = `${siteConfig.name}, ${fullAddress()}`;
+  return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}`;
 }
 
 /** "Etna, Pataskala, Reynoldsburg, Pickerington and Kirkersville" */

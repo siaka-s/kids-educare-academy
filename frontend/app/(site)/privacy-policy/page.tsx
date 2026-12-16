@@ -1,12 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { CookieSettingsButton } from "@/components/cookie-settings-button";
+import { analyticsEnabled } from "@/lib/analytics";
+import { pageMetadata } from "@/lib/seo";
 import { fullAddress, siteConfig } from "@/lib/site-config";
 
-export const metadata: Metadata = {
-  title: `Privacy Policy | ${siteConfig.name}`,
+export const metadata: Metadata = pageMetadata({
+  title: "Privacy Policy",
   description: `How ${siteConfig.name} in ${siteConfig.address.city}, Ohio, collects, uses and protects the information you share through this website.`,
-};
+  path: "/privacy-policy",
+});
 
 // Update this date whenever the policy changes.
 const LAST_UPDATED = "December 16, 2026";
@@ -25,8 +29,8 @@ const SECTIONS = [
   ["contact-us", "Contact us"],
 ] as const;
 
-// Says only what the site really does. Add Google Analytics here when it is
-// installed (milestone 8): its terms require it to be disclosed.
+// Says only what the site really does. Google Analytics is described only
+// when it is turned on (NEXT_PUBLIC_GA_ID): its terms require disclosure.
 export default function PrivacyPolicyPage() {
   const name = siteConfig.name;
   return (
@@ -119,6 +123,12 @@ export default function PrivacyPolicyPage() {
                 </a>{" "}
                 applies.
               </li>
+              {analyticsEnabled && (
+                <li>
+                  <strong>Google Analytics</strong>, only if you accept it: it counts visits and shows us which
+                  pages are useful. We turned off Google signals and ad personalization.
+                </li>
+              )}
             </ul>
             <p>
               Our videos are served from our own server, not from YouTube or another video platform.
@@ -127,10 +137,23 @@ export default function PrivacyPolicyPage() {
 
           <section aria-labelledby="cookies">
             <h2 id="cookies">Cookies and technical data</h2>
-            <p>
-              Our public pages do not use cookies, and we do not use advertising or tracking tools. The
-              only cookie is the sign-in cookie of our staff area, used by our team alone.
-            </p>
+            {analyticsEnabled ? (
+              <>
+                <p>
+                  We do not use advertising cookies. With your permission only, we use Google Analytics, which
+                  sets cookies in your browser (their names start with <code>_ga</code>) to count visits and
+                  see how families use the website. If you decline, Google Analytics is not loaded at all. Your
+                  choice is saved in your browser, and you can change it at any time:{" "}
+                  <CookieSettingsButton className="font-semibold text-primary" />.
+                </p>
+                <p>The only other cookie is the sign-in cookie of our staff area, used by our team alone.</p>
+              </>
+            ) : (
+              <p>
+                Our public pages do not use cookies, and we do not use advertising or tracking tools. The
+                only cookie is the sign-in cookie of our staff area, used by our team alone.
+              </p>
+            )}
             <p>
               To protect our forms from spam, our server briefly keeps track of how many forms are sent
               from each internet address. Like most websites, it may also keep short technical records

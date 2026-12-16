@@ -8,16 +8,20 @@ import { cn } from "cn";
 import { BookTourButton } from "@/components/book-tour-button";
 import { Reveal } from "@/components/reveal";
 import { ReviewList, ReviewListFallback } from "@/components/review-list";
+import { ServiceArea } from "@/components/service-area";
 import { VideoStory } from "@/components/video-story";
 import { buttonVariants } from "@/components/ui/button";
 import { programDetails } from "@/lib/program-details";
+import { pageMetadata } from "@/lib/seo";
 import { fullAddress, mapsEmbedUrl, mapsUrl, servingList, siteConfig } from "@/lib/site-config";
 import welcomeClassroom from "@/public/images/center-welcome-classroom.jpg";
 
-export const metadata: Metadata = {
-  title: { absolute: `${siteConfig.name} | Child Care in ${siteConfig.address.city}, Ohio` },
+export const metadata: Metadata = pageMetadata({
+  title: `${siteConfig.name} | Child Care in ${siteConfig.address.city}, Ohio`,
   description: `Infant care, toddler care, preschool, school-age care, before and after school and summer camp in ${siteConfig.address.city}, Ohio. Open ${siteConfig.hours.days}, ${siteConfig.hours.time}. Serving ${servingList()}.`,
-};
+  path: "/",
+  absoluteTitle: true,
+});
 
 // Only what the client's photos and brief show: no license, curriculum,
 // meals or staff claims until she confirms them.
@@ -255,8 +259,8 @@ export default function Home() {
                 </dd>
               </div>
             </dl>
-            <p className="text-muted-foreground">Proudly serving families in {servingList()}.</p>
             <BookTourButton />
+            <ServiceArea className="pt-2" />
           </div>
 
           {/* Loaded only when scrolled near (lazy): lighter on phones. */}

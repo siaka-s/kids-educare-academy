@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 
 import { BookTourButton } from "@/components/book-tour-button";
+import { CookieSettingsButton } from "@/components/cookie-settings-button";
 import { fullAddress, mapsUrl, servingList, siteConfig } from "@/lib/site-config";
 
 // Footer of every public page: address, hours, phones, links.
@@ -80,6 +81,9 @@ export function SiteFooter() {
                 </Link>
               </li>
             ))}
+            <li>
+              <CookieSettingsButton className="no-underline hover:text-primary hover:underline" />
+            </li>
           </ul>
         </nav>
       </div>

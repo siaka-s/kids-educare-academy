@@ -3,12 +3,14 @@ import Link from "next/link";
 import { CalendarCheck, PhoneCall, Smile } from "lucide-react";
 
 import { TourRequestForm } from "@/components/forms/tour-request-form";
+import { pageMetadata } from "@/lib/seo";
 import { fullAddress, siteConfig } from "@/lib/site-config";
 
-export const metadata: Metadata = {
-  title: `Book a Tour | ${siteConfig.name}`,
+export const metadata: Metadata = pageMetadata({
+  title: "Book a Tour",
   description: `Visit ${siteConfig.name} in ${siteConfig.address.city}, Ohio. Suggest a day for your tour and we will call you back to confirm a time.`,
-};
+  path: "/book-a-tour",
+});
 
 const steps = [
   { icon: CalendarCheck, title: "Suggest a day", text: "Choose the day and the time of day that suit you." },

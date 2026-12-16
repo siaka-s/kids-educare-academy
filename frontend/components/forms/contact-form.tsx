@@ -20,7 +20,7 @@ import { useFormSubmit } from "@/lib/use-form-submit";
 // e-mail receives the automatic acknowledgment, the phone lets us call back.
 export function ContactForm() {
   const { status, message, fieldErrors, submit, handleFieldChange, formRef, alertRef } =
-    useFormSubmit(api.submitContact);
+    useFormSubmit(api.submitContact, "contact");
 
   if (status === "success") {
     return (
