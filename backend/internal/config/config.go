@@ -124,7 +124,7 @@ func parseSessionTTL(raw string) (time.Duration, error) {
 }
 
 // parseOrigins reads a comma-separated list of origins such as
-// "https://kidseducareacademy.com,https://www.kidseducareacademy.com".
+// "https://kidseducareacademy.net,https://www.kidseducareacademy.net".
 // It is required in production, where only https origins are accepted.
 func parseOrigins(raw string, production bool) ([]string, error) {
 	if strings.TrimSpace(raw) == "" {

@@ -10,7 +10,7 @@ import (
 func validEnv() map[string]string {
 	return map[string]string{
 		"DATABASE_URL":               "postgres://u:p@localhost/db",
-		"MAIL_FROM":                  "no-reply@kidseducareacademy.com",
+		"MAIL_FROM":                  "no-reply@kidseducareacademy.net",
 		"CLIENT_NOTIFICATION_EMAILS": "owner1@example.com, owner2@example.com",
 	}
 }
@@ -39,7 +39,7 @@ func TestFromEnvDefaults(t *testing.T) {
 	if cfg.SessionTTL != 12*time.Hour {
 		t.Errorf("SessionTTL = %v, want 12h", cfg.SessionTTL)
 	}
-	if cfg.MailDriver != MailConsole || cfg.MailFrom != "no-reply@kidseducareacademy.com" {
+	if cfg.MailDriver != MailConsole || cfg.MailFrom != "no-reply@kidseducareacademy.net" {
 		t.Errorf("MailDriver = %q, MailFrom = %q", cfg.MailDriver, cfg.MailFrom)
 	}
 	if strings.Join(cfg.ClientNotificationEmails, "|") != "owner1@example.com|owner2@example.com" {
@@ -60,7 +60,7 @@ func TestFromEnvErrors(t *testing.T) {
 		{"SESSION_TTL too short", map[string]string{"SESSION_TTL": "5m"}, "SESSION_TTL must be"},
 		{"SESSION_TTL too long", map[string]string{"SESSION_TTL": "720h"}, "SESSION_TTL must be"},
 		{"console e-mails in production", map[string]string{
-			"APP_ENV": "production", "ALLOWED_ORIGINS": "https://kidseducareacademy.com",
+			"APP_ENV": "production", "ALLOWED_ORIGINS": "https://kidseducareacademy.net",
 		}, "MAIL_DRIVER=console is not allowed in production"},
 		{"unknown mail driver", map[string]string{"MAIL_DRIVER": "pigeon"}, "not supported yet"},
 		{"missing MAIL_FROM", map[string]string{"MAIL_FROM": ""}, "MAIL_FROM must be"},
@@ -109,16 +109,16 @@ func TestParseOrigins(t *testing.T) {
 	}{
 		{"development default", "", false, []string{"http://localhost:3000"}, ""},
 		{"required in production", "  ", true, nil, "required in production"},
-		{"two production origins", "https://kidseducareacademy.com, https://www.kidseducareacademy.com", true,
-			[]string{"https://kidseducareacademy.com", "https://www.kidseducareacademy.com"}, ""},
-		{"http refused in production", "http://kidseducareacademy.com", true, nil, "must use https"},
+		{"two production origins", "https://kidseducareacademy.net, https://www.kidseducareacademy.net", true,
+			[]string{"https://kidseducareacademy.net", "https://www.kidseducareacademy.net"}, ""},
+		{"http refused in production", "http://kidseducareacademy.net", true, nil, "must use https"},
 		{"http allowed in development", "http://localhost:3000", false, []string{"http://localhost:3000"}, ""},
-		{"trailing slash", "https://kidseducareacademy.com/", true, nil, "no trailing slash"},
-		{"path", "https://kidseducareacademy.com/api", true, nil, "no trailing slash"},
+		{"trailing slash", "https://kidseducareacademy.net/", true, nil, "no trailing slash"},
+		{"path", "https://kidseducareacademy.net/api", true, nil, "no trailing slash"},
 		{"wildcard", "*", false, nil, "must look like"},
-		{"no scheme", "kidseducareacademy.com", false, nil, "must look like"},
-		{"other scheme", "ftp://kidseducareacademy.com", false, nil, "must look like"},
-		{"empty item", "https://kidseducareacademy.com,", true, nil, "must look like"},
+		{"no scheme", "kidseducareacademy.net", false, nil, "must look like"},
+		{"other scheme", "ftp://kidseducareacademy.net", false, nil, "must look like"},
+		{"empty item", "https://kidseducareacademy.net,", true, nil, "must look like"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	siteOrigin    = "https://kidseducareacademy.com"
+	siteOrigin    = "https://kidseducareacademy.net"
 	foreignOrigin = "https://evil.example"
 )
 
@@ -120,10 +120,10 @@ func TestCORSForeignOriginRefused(t *testing.T) {
 func TestOriginTrapsLookalikes(t *testing.T) {
 	router := siteRouter(&fakeTours{})
 	for _, origin := range []string{
-		"http://kidseducareacademy.com",           // http instead of https
-		"https://kidseducareacademy.com.evil.com", // suffix trick
-		"https://evilkidseducareacademy.com",      // prefix trick
-		"https://kidseducareacademy.com:8443",     // other port
+		"http://kidseducareacademy.net",           // http instead of https
+		"https://kidseducareacademy.net.evil.com", // suffix trick
+		"https://evilkidseducareacademy.net",      // prefix trick
+		"https://kidseducareacademy.net:8443",     // other port
 		"null",                                    // sandboxed page or file
 	} {
 		if rec := send(router, http.MethodPost, "/api/v1/tours", origin, "application/json"); rec.Code != http.StatusForbidden {

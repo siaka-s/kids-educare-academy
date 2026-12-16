@@ -10,7 +10,7 @@ import (
 
 func TestConsoleSenderPrintsTheEmail(t *testing.T) {
 	var out strings.Builder
-	s := NewConsoleSender(&out, "no-reply@kidseducareacademy.com")
+	s := NewConsoleSender(&out, "no-reply@kidseducareacademy.net")
 	s.now = func() time.Time { return time.Date(2027, 1, 10, 9, 0, 0, 0, time.UTC) }
 
 	err := s.Send(context.Background(), Message{
@@ -26,7 +26,7 @@ func TestConsoleSenderPrintsTheEmail(t *testing.T) {
 	got := out.String()
 	for _, want := range []string{
 		"printed, not sent",
-		"From:     no-reply@kidseducareacademy.com",
+		"From:     no-reply@kidseducareacademy.net",
 		"To:       owner1@example.com, owner2@example.com",
 		"Reply-To: jane@example.com",
 		"Subject:  New tour request",
