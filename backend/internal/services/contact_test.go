@@ -23,33 +23,23 @@ func validContactInput() ContactInput {
 	return ContactInput{
 		Name:    "Jane Doe",
 		Email:   "jane@example.com",
+		Phone:   "+1 614 779 7283",
 		Message: "Do you have openings in March?",
 	}
 }
 
-func TestContactCreateValidWithoutPhone(t *testing.T) {
+func TestContactCreateValid(t *testing.T) {
 	store := &fakeContactStore{}
-	got, err := NewContactService(store, nil).Create(context.Background(), validContactInput())
+	in := validContactInput()
+	got, err := NewContactService(store, nil).Create(context.Background(), in)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if store.saved == nil {
 		t.Fatal("message was not saved")
 	}
-	if got.Phone != nil || got.Status != models.RequestNew {
-		t.Errorf("Phone = %v, Status = %q; want nil and new", got.Phone, got.Status)
-	}
-}
-
-func TestContactCreateValidWithPhone(t *testing.T) {
-	in := validContactInput()
-	in.Phone = "+1 614 779 7283"
-	got, err := NewContactService(&fakeContactStore{}, nil).Create(context.Background(), in)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if got.Phone == nil || *got.Phone != in.Phone {
-		t.Errorf("Phone = %v, want %q", got.Phone, in.Phone)
+	if got.Phone == nil || *got.Phone != in.Phone || got.Status != models.RequestNew {
+		t.Errorf("Phone = %v, Status = %q; want %q and new", got.Phone, got.Status, in.Phone)
 	}
 }
 
@@ -62,7 +52,9 @@ func TestContactCreateInvalid(t *testing.T) {
 		{"missing name", func(in *ContactInput) { in.Name = "" }, "name"},
 		{"missing email", func(in *ContactInput) { in.Email = "" }, "email"},
 		{"invalid email", func(in *ContactInput) { in.Email = "a@b" }, "email"},
-		{"invalid optional phone", func(in *ContactInput) { in.Phone = "123" }, "phone"},
+		{"missing phone", func(in *ContactInput) { in.Phone = "" }, "phone"},
+		{"blank phone", func(in *ContactInput) { in.Phone = "   " }, "phone"},
+		{"invalid phone", func(in *ContactInput) { in.Phone = "123" }, "phone"},
 		{"missing message", func(in *ContactInput) { in.Message = " " }, "message"},
 		{"message too long", func(in *ContactInput) { in.Message = strings.Repeat("a", 2001) }, "message"},
 	}

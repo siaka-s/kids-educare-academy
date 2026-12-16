@@ -16,7 +16,8 @@ import { api } from "@/lib/api";
 import { siteConfig } from "@/lib/site-config";
 import { useFormSubmit } from "@/lib/use-form-submit";
 
-// Contact form: a question for the center. The phone number is optional.
+// Contact form: a question for the center. Every field is required: the
+// e-mail receives the automatic acknowledgment, the phone lets us call back.
 export function ContactForm() {
   const { status, message, fieldErrors, submit, handleFieldChange, formRef, alertRef } =
     useFormSubmit(api.submitContact);
@@ -36,7 +37,7 @@ export function ContactForm() {
     void submit({
       name: text("name"),
       email: text("email"),
-      phone: text("phone") || undefined,
+      phone: text("phone"),
       message: text("message"),
       website: text(HONEYPOT_NAME),
     });
@@ -58,17 +59,17 @@ export function ContactForm() {
         autoComplete="email"
         inputMode="email"
         maxLength={254}
+        description="We will send you a confirmation that we received your message."
         error={fieldErrors.email}
       />
       <TextField
         name="phone"
         label="Phone"
-        optional
         type="tel"
         autoComplete="tel"
         inputMode="tel"
         maxLength={30}
-        description="If you would rather we call you back."
+        description="So we can call you back if that is easier."
         error={fieldErrors.phone}
       />
       <TextareaField

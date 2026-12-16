@@ -67,7 +67,7 @@ export type EnrollmentInput = Honeypot & {
 export type ContactInput = Honeypot & {
   name: string;
   email: string;
-  phone?: string;
+  phone: string;
   message: string;
 };
 

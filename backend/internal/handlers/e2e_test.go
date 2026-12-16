@@ -267,7 +267,7 @@ func TestE2EEnrollmentInquiry(t *testing.T) {
 func TestE2EContactMessage(t *testing.T) {
 	a := newAPI(t)
 	rec := a.do(http.MethodPost, "/api/v1/contact",
-		`{"name": "Jane Doe", "email": "jane@example.com", "message": "Do you have openings?"}`)
+		`{"name": "Jane Doe", "email": "jane@example.com", "phone": "614-779-7283", "message": "Do you have openings?"}`)
 	wantCode(t, rec, http.StatusCreated)
 
 	var (
@@ -278,8 +278,8 @@ func TestE2EContactMessage(t *testing.T) {
 		`SELECT status, phone FROM contact_messages`).Scan(&status, &phone); err != nil {
 		t.Fatalf("read saved message: %v", err)
 	}
-	if status != "new" || phone != nil {
-		t.Errorf("saved status = %q, phone = %v; want new and NULL", status, phone)
+	if status != "new" || phone == nil || *phone != "614-779-7283" {
+		t.Errorf("saved status = %q, phone = %v; want new and 614-779-7283", status, phone)
 	}
 	if n := a.mails.count(); n != 2 {
 		t.Errorf("sent %d e-mails, want 2", n)
@@ -374,11 +374,14 @@ func TestE2ERefusedRequestsSaveNothing(t *testing.T) {
 			`{"parent_name":"Jane","email":"jane@example.com","phone":"6147797283","child_first_name":"Lily","child_age_months":500,"program":"toddler","desired_start_date":"` + inDays(30) + `"}`,
 			http.StatusBadRequest, "child_age_months"},
 		{"contact bad email", "/api/v1/contact",
-			`{"name":"Jane","email":"jane@","message":"Hello there"}`,
+			`{"name":"Jane","email":"jane@","phone":"6147797283","message":"Hello there"}`,
 			http.StatusBadRequest, "email"},
 		{"contact name on two lines", "/api/v1/contact",
-			`{"name":"Jane\nBcc: victim@example.com","email":"jane@example.com","message":"Hello there"}`,
+			`{"name":"Jane\nBcc: victim@example.com","email":"jane@example.com","phone":"6147797283","message":"Hello there"}`,
 			http.StatusBadRequest, "name"},
+		{"contact without phone", "/api/v1/contact",
+			`{"name":"Jane","email":"jane@example.com","message":"Hello there"}`,
+			http.StatusBadRequest, "phone"},
 		{"review rating 6", "/api/v1/reviews",
 			`{"author_name":"Jane","rating":6,"comment":"Great place"}`,
 			http.StatusBadRequest, "rating"},
@@ -427,7 +430,7 @@ func TestE2ERefusedRequestsSaveNothing(t *testing.T) {
 // same visitor within a few seconds is refused, and not saved.
 func TestE2ERateLimit(t *testing.T) {
 	a := newAPI(t)
-	body := `{"name":"Jane","email":"jane@example.com","message":"Hello there"}`
+	body := `{"name":"Jane","email":"jane@example.com","phone":"6147797283","message":"Hello there"}`
 
 	send := func() int {
 		req := httptest.NewRequest(http.MethodPost, "/api/v1/contact", strings.NewReader(body))
@@ -705,7 +708,7 @@ func TestE2EAdminEnrollmentsAndContacts(t *testing.T) {
 		"phone":"6147797283","child_first_name":"Emma","child_age_months":14,"program":"toddler",
 		"desired_start_date":"`+inDays(30)+`"}`), http.StatusCreated)
 	wantCode(t, a.do(http.MethodPost, "/api/v1/contact",
-		`{"name":"John Roe","email":"john@example.com","message":"Do you have openings?"}`), http.StatusCreated)
+		`{"name":"John Roe","email":"john@example.com","phone":"6147531284","message":"Do you have openings?"}`), http.StatusCreated)
 
 	var enrollmentID, contactID int64
 	if err := a.pool.QueryRow(context.Background(), `SELECT id FROM enrollment_inquiries`).Scan(&enrollmentID); err != nil {
@@ -744,7 +747,7 @@ func TestE2EAdminEnrollmentsAndContacts(t *testing.T) {
 	}
 	rec = a.admin(cookie, http.MethodGet, "/api/v1/admin/contacts", "")
 	wantCode(t, rec, http.StatusOK)
-	if !strings.Contains(rec.Body.String(), `"name":"John Roe"`) || !strings.Contains(rec.Body.String(), `"phone":null`) {
+	if !strings.Contains(rec.Body.String(), `"name":"John Roe"`) || !strings.Contains(rec.Body.String(), `"phone":"6147531284"`) {
 		t.Errorf("contacts list = %s", rec.Body.String())
 	}
 
@@ -866,7 +869,7 @@ func TestE2EAdminDelete(t *testing.T) {
 		"phone":"6147797283","child_first_name":"Emma","child_age_months":14,"program":"toddler",
 		"desired_start_date":"`+inDays(30)+`"}`), http.StatusCreated)
 	wantCode(t, a.do(http.MethodPost, "/api/v1/contact",
-		`{"name":"John Roe","email":"john@example.com","message":"Hello"}`), http.StatusCreated)
+		`{"name":"John Roe","email":"john@example.com","phone":"6147531284","message":"Hello"}`), http.StatusCreated)
 
 	var paths []string
 	for _, tt := range []struct{ table, path string }{

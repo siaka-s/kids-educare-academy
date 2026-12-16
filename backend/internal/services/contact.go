@@ -12,7 +12,8 @@ type ContactStore interface {
 	CreateContact(ctx context.Context, m *models.ContactMessage) error
 }
 
-// ContactInput is the contact form. The phone number is optional.
+// ContactInput is the contact form. Name, e-mail (for the automatic
+// acknowledgment), phone and message are all required.
 type ContactInput struct {
 	Honeypot
 	Name    string `json:"name"`
@@ -44,7 +45,7 @@ func (s *ContactService) Create(ctx context.Context, in ContactInput) (*models.C
 	v.requiredText("name", name, 2, 100, "your name")
 	v.singleLine("name", name)
 	v.email("email", email)
-	v.phone("phone", phone, false)
+	v.phone("phone", phone, true)
 	v.requiredText("message", message, 2, 2000, "your message")
 
 	if err := v.err(); err != nil {
