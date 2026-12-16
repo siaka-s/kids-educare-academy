@@ -1,0 +1,10 @@
+# Not sent to the Docker build: secrets, build outputs, editor files.
+.env
+.env.*
+bin/
+api
+*.test
+*.out
+CLAUDE.md
+CLAUDE.local.md
+.claude/

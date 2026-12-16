@@ -1,0 +1,75 @@
+# Production services of Kids Educare Academy, run on the VPS with:
+#   docker compose pull && docker compose up -d
+# Images are built and published by GitHub Actions (IMAGE_TAG = version).
+# Secrets live in deploy/.env on the server, never in Git (see .env.example).
+#
+# The VPS is shared: one Caddy for every project (~/Chips4Trees/infra) owns
+# ports 80/443 and the HTTPS certificates. It reaches our containers through
+# the external "edge" network, using kidseducareacademy.caddy (this folder),
+# copied into its sites/ folder. Nothing here opens a port on the server.
+name: kea
+
+services:
+  web:
+    image: ghcr.io/siaka-s/kea-web:${IMAGE_TAG:-latest}
+    # Unique names: the shared Caddy finds the containers by name on "edge".
+    container_name: kea-web
+    restart: unless-stopped
+    # "." drops the host's search domain (OVH): container names resolve directly.
+    dns_search: ["."]
+    networks: [edge]
+    depends_on: [api]
+
+  api:
+    image: ghcr.io/siaka-s/kea-api:${IMAGE_TAG:-latest}
+    container_name: kea-api
+    restart: unless-stopped
+    dns_search: ["."]
+    env_file: .env
+    environment:
+      # The shared Caddy is on "edge" (its address changes on restart, so the
+      # whole range is trusted): its X-Forwarded-For gives the visitor's IP.
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-172.18.0.0/16}
+    networks: [edge, db]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  # Runs once at each deployment, before the API starts: applies new migrations.
+  migrate:
+    image: ghcr.io/siaka-s/kea-api:${IMAGE_TAG:-latest}
+    entrypoint: ["/app/migrate", "-dir", "/app/migrations", "up"]
+    restart: "no"
+    env_file: .env
+    networks: [db]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:18-alpine
+    container_name: kea-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in deploy/.env}
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in deploy/.env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}
+    volumes:
+      - pgdata:/var/lib/postgresql # the database files: survive updates
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks: [db]
+
+networks:
+  # Created by the shared infrastructure (~/Chips4Trees/infra).
+  edge:
+    external: true
+  # The database: reachable by our API only, no internet access.
+  db:
+    internal: true
+
+volumes:
+  pgdata:

@@ -95,3 +95,41 @@ func TestFormsShareOneRateLimit(t *testing.T) {
 		t.Error("another IP was blocked")
 	}
 }
+
+// Behind the reverse proxy every request comes from the proxy's address:
+// each visitor must still get their own counter, read from X-Forwarded-For,
+// and only a trusted proxy may set that header.
+func TestRateLimitBehindTrustedProxy(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := NewRouter(Dependencies{Tours: &fakeTours{}}, Options{TrustedProxies: []string{"172.30.0.0/24"}})
+
+	send := func(from, forwardedFor string) int {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/tours", strings.NewReader(`{}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Forwarded-For", forwardedFor)
+		req.RemoteAddr = from + ":1234"
+		router.ServeHTTP(rec, req)
+		return rec.Code
+	}
+
+	// One parent, through the proxy, uses up the limit...
+	for range FormBurst {
+		send("172.30.0.2", "203.0.113.7")
+	}
+	if code := send("172.30.0.2", "203.0.113.7"); code != http.StatusTooManyRequests {
+		t.Fatalf("parent over the limit = %d, want 429", code)
+	}
+	// ...another parent through the same proxy is not affected.
+	if code := send("172.30.0.2", "198.51.100.2"); code == http.StatusTooManyRequests {
+		t.Error("a second visitor behind the proxy was blocked")
+	}
+	// A client outside the proxy range cannot pick its IP with the header:
+	// its own address is used, so faking a new IP does not reset its limit.
+	for range FormBurst {
+		send("192.0.2.50", "10.9.9.1")
+	}
+	if code := send("192.0.2.50", "10.9.9.2"); code != http.StatusTooManyRequests {
+		t.Errorf("untrusted client changing X-Forwarded-For = %d, want 429", code)
+	}
+}

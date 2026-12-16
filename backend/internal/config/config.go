@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net"
 	"net/mail"
 	"net/url"
 	"os"
@@ -29,6 +30,7 @@ type Config struct {
 	AllowedOrigins []string      // sites allowed to call the API from a browser (CORS)
 	SessionTTL     time.Duration // how long an admin stays signed in
 	SiteURL        string        // public address of the site, for links in e-mails (no trailing slash)
+	TrustedProxies []string      // reverse proxies whose X-Forwarded-For is believed (IPs or CIDR ranges)
 
 	MailDriver               string   // how e-mails leave the API: "console" or "smtp"
 	MailFrom                 string   // sender address of every e-mail
@@ -119,6 +121,12 @@ func FromEnv() (*Config, error) {
 	}
 	cfg.SiteURL = siteURL
 
+	proxies, err := parseTrustedProxies(os.Getenv("TRUSTED_PROXIES"))
+	if err != nil {
+		errs = append(errs, err)
+	}
+	cfg.TrustedProxies = proxies
+
 	ttl, err := parseSessionTTL(os.Getenv("SESSION_TTL"))
 	if err != nil {
 		errs = append(errs, err)
@@ -194,6 +202,25 @@ func parseOrigins(raw string, production bool) ([]string, error) {
 		origins = append(origins, origin)
 	}
 	return origins, nil
+}
+
+// parseTrustedProxies reads a comma-separated list of IPs or CIDR ranges.
+// Empty means no proxy is trusted: the client IP is the connecting address.
+// Only the reverse proxy belongs here: anyone listed can choose the IP the
+// rate limiter sees.
+func parseTrustedProxies(raw string) ([]string, error) {
+	if strings.TrimSpace(raw) == "" {
+		return nil, nil
+	}
+	var proxies []string
+	for _, part := range strings.Split(raw, ",") {
+		entry := strings.TrimSpace(part)
+		if _, _, err := net.ParseCIDR(entry); err != nil && net.ParseIP(entry) == nil {
+			return nil, fmt.Errorf("TRUSTED_PROXIES: %q must be an IP address or a CIDR range like 172.30.0.0/24", entry)
+		}
+		proxies = append(proxies, entry)
+	}
+	return proxies, nil
 }
 
 // readMail fills the e-mail settings of cfg and returns what is wrong with them.

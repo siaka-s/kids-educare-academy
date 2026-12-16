@@ -1,6 +1,7 @@
 package config
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -220,5 +221,33 @@ func TestFromEnvSiteURL(t *testing.T) {
 	}
 	if cfg.SiteURL != "https://kidseducareacademy.net" {
 		t.Errorf("SiteURL = %q", cfg.SiteURL)
+	}
+}
+
+func TestParseTrustedProxies(t *testing.T) {
+	tests := []struct {
+		name    string
+		raw     string
+		want    []string
+		wantErr bool
+	}{
+		{"empty trusts none", "", nil, false},
+		{"docker network range", "172.30.0.0/24", []string{"172.30.0.0/24"}, false},
+		{"ip and range", " 127.0.0.1 , 10.0.0.0/8", []string{"127.0.0.1", "10.0.0.0/8"}, false},
+		{"ipv6", "::1", []string{"::1"}, false},
+		{"hostname refused", "caddy", nil, true},
+		{"bad range", "172.30.0.0/99", nil, true},
+		{"empty item", "10.0.0.0/8,", nil, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := parseTrustedProxies(tt.raw)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("error = %v, wantErr %v", err, tt.wantErr)
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("got %v, want %v", got, tt.want)
+			}
+		})
 	}
 }

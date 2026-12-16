@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -33,6 +34,7 @@ type Dependencies struct {
 type Options struct {
 	Production     bool
 	AllowedOrigins []string // sites allowed to call the API from a browser
+	TrustedProxies []string // reverse proxies allowed to report the visitor's IP
 }
 
 // NewRouter builds the Gin router with every API route.
@@ -50,10 +52,13 @@ func NewRouter(deps Dependencies, opts Options) *gin.Engine {
 		middleware.RequireJSON(),
 	)
 
-	// Trust no proxy for now: the client IP is the address that connects.
-	// The reverse proxy will be trusted explicitly at deployment (milestone 9),
-	// otherwise every visitor would share the rate limit of the proxy's IP.
-	_ = router.SetTrustedProxies(nil)
+	// Behind the reverse proxy (Caddy), the connecting address is the proxy's:
+	// without trusting it, every visitor would share one rate-limit counter.
+	// Only the listed proxies may set X-Forwarded-For; nil trusts none.
+	// The list is validated by the config, so an error here is a bug.
+	if err := router.SetTrustedProxies(opts.TrustedProxies); err != nil {
+		panic(fmt.Sprintf("trusted proxies: %v", err))
+	}
 
 	v1 := router.Group("/api/v1")
 	v1.GET("/health", NewHealthHandler(deps.DB).Check)

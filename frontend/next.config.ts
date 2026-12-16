@@ -5,6 +5,9 @@ import type { NextConfig } from "next";
 const apiInternalUrl = process.env.API_INTERNAL_URL ?? "http://localhost:8080";
 
 const nextConfig: NextConfig = {
+  // Production image (Dockerfile): .next/standalone holds a small server.js
+  // with only the files it needs, instead of the whole node_modules.
+  output: "standalone",
   // The browser always calls /api/... on the site itself, as in production
   // where the reverse proxy sends /api/* to Go. Here Next.js forwards it.
   async rewrites() {

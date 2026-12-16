@@ -1,0 +1,26 @@
+# Site Caddy de Kids Educare Academy (copie de référence, versionnée).
+# Déployé sur le VPS dans ~/Chips4Trees/infra/sites/kidseducareacademy.caddy
+# (Caddy partagé : HTTPS automatique). SITE_DOMAIN remplace le domaine en local.
+
+{$SITE_DOMAIN:kidseducareacademy.net} {
+	encode zstd gzip
+
+	header {
+		# Browsers keep using HTTPS for a year (0 in local tests).
+		Strict-Transport-Security "max-age={$HSTS_MAX_AGE:31536000}"
+		-Server
+	}
+
+	# Same domain for the site and the API (no api. subdomain).
+	handle /api/* {
+		reverse_proxy kea-api:8081
+	}
+	handle {
+		reverse_proxy kea-web:3000
+	}
+}
+
+# www.kidseducareacademy.net -> kidseducareacademy.net
+www.{$SITE_DOMAIN:kidseducareacademy.net} {
+	redir https://{$SITE_DOMAIN:kidseducareacademy.net}{uri} permanent
+}

@@ -1,0 +1,138 @@
+# Tests on every push and pull request. On main, once the tests pass:
+# builds the two Docker images, publishes them on GitHub Container Registry
+# (ghcr.io), then deploys them on the VPS.
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch: # "Run workflow" button: redeploys main
+
+# One deployment at a time; a newer push waits instead of running in parallel.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend tests (Go)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    # Throwaway PostgreSQL: the database tests run too (never a real database).
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: kea_test
+          POSTGRES_PASSWORD: kea_test
+          POSTGRES_DB: kea_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U kea_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://kea_test:kea_test@localhost:5432/kea_test?sslmode=disable
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.27"
+          cache-dependency-path: backend/go.sum
+      - name: Formatting (gofmt)
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - run: go vet ./...
+      - run: go test ./...
+
+  frontend:
+    name: Frontend lint and build (Next.js)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: 1
+
+  images:
+    name: Build and publish images
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write # publish on ghcr.io
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # Tag = commit SHA (one exact version per commit, easy to roll back),
+      # plus "latest".
+      - name: API image
+        uses: docker/build-push-action@v6
+        with:
+          context: backend
+          push: true
+          tags: |
+            ghcr.io/siaka-s/kea-api:${{ github.sha }}
+            ghcr.io/siaka-s/kea-api:latest
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,scope=api,mode=max
+      - name: Site image
+        uses: docker/build-push-action@v6
+        with:
+          context: frontend
+          push: true
+          build-args: |
+            NEXT_PUBLIC_GA_ID=${{ vars.NEXT_PUBLIC_GA_ID }}
+          tags: |
+            ghcr.io/siaka-s/kea-web:${{ github.sha }}
+            ghcr.io/siaka-s/kea-web:latest
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,scope=web,mode=max
+
+  deploy:
+    name: Deploy on the VPS
+    needs: [images]
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      # The deploy key can only run /opt/kea/deploy.sh on the server
+      # (forced command in authorized_keys): it gets no shell.
+      - name: Deploy this commit
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          HOST: ${{ vars.DEPLOY_HOST }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            "ubuntu@$HOST" "${{ github.sha }}"
+      - name: Check the live site
+        run: |
+          for i in $(seq 1 20); do
+            if curl -fsS https://kidseducareacademy.net/api/v1/health; then exit 0; fi
+            sleep 6
+          done
+          echo "health check failed" >&2
+          exit 1

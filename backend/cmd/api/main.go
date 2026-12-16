@@ -71,6 +71,7 @@ func run() error {
 	}, handlers.Options{
 		Production:     cfg.IsProduction(),
 		AllowedOrigins: cfg.AllowedOrigins,
+		TrustedProxies: cfg.TrustedProxies,
 	})
 
 	server := &http.Server{

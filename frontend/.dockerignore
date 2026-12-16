@@ -1,0 +1,13 @@
+# Not sent to the Docker build: secrets, local builds, dependencies
+# (installed again inside the image), editor files.
+.env
+.env.*
+node_modules
+.next
+out
+*.log
+*.tsbuildinfo
+CLAUDE.md
+CLAUDE.local.md
+.claude/
+AGENTS.md
