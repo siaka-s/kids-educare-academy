@@ -1,34 +1,32 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
 import { Play, RotateCcw, X } from "lucide-react";
 import { cn } from "cn";
 
 import { BookTourButton } from "@/components/book-tour-button";
 import { buttonVariants } from "@/components/ui/button";
-import { siteConfig } from "@/lib/site-config";
-import poster from "@/public/videos/virtual-tour-poster.jpg";
+import { videos, type VideoId } from "@/lib/videos";
 
-// Served by our own server: no YouTube, so no cookies or tracking.
-const VIDEO_SRC = "/videos/virtual-tour.mp4";
-const DURATION = "42 seconds";
-const DESCRIPTION_ID = "virtual-tour-description";
-
-type VirtualTourProps = {
-  /** "card": the video's opening image with a play button; "button": a plain button. */
+type VideoStoryProps = {
+  /** Which video to play (see lib/videos.ts). */
+  video: VideoId;
+  /** "card": the video's poster with a play button; "button": a plain button. */
   variant?: "card" | "button";
   className?: string;
 };
 
 /**
- * "Immersion": the center's video tour, full screen like a story on phones,
+ * "Immersion": one of the center's videos, full screen like a story on phones,
  * centered on computers. Nothing is downloaded before the parent presses play
  * (preload="none"), and playback starts from that press, so sound is allowed.
  * The native <dialog> keeps keyboard focus inside, closes with Escape and
  * gives focus back to the button that opened it.
  */
-export function VirtualTour({ variant = "card", className }: VirtualTourProps) {
+export function VideoStory({ video: id, variant = "card", className }: VideoStoryProps) {
+  const video = videos[id];
+  const descriptionId = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   // The button that opened the tour gets the focus back on close (Safari
@@ -42,10 +40,10 @@ export function VirtualTour({ variant = "card", className }: VirtualTourProps) {
     dialogRef.current?.showModal();
     // The page behind must not scroll while the tour is open.
     document.documentElement.style.overflow = "hidden";
-    const video = videoRef.current;
-    if (video) {
-      video.currentTime = 0;
-      void video.play().catch(() => {
+    const player = videoRef.current;
+    if (player) {
+      player.currentTime = 0;
+      void player.play().catch(() => {
         // Autoplay refused (rare, e.g. low-power mode): the controls stay usable.
       });
     }
@@ -53,10 +51,10 @@ export function VirtualTour({ variant = "card", className }: VirtualTourProps) {
 
   function replay() {
     setEnded(false);
-    const video = videoRef.current;
-    if (video) {
-      video.currentTime = 0;
-      void video.play().catch(() => {});
+    const player = videoRef.current;
+    if (player) {
+      player.currentTime = 0;
+      void player.play().catch(() => {});
     }
   }
 
@@ -81,15 +79,16 @@ export function VirtualTour({ variant = "card", className }: VirtualTourProps) {
             className,
           )}
         >
-          <Image src={poster} alt="" fill sizes="20rem" placeholder="blur" className="object-cover" />
+          <Image src={video.poster} alt="" fill sizes="(min-width: 640px) 20rem, 50vw" placeholder="blur" className="object-cover" />
           <span className="absolute inset-0 flex items-center justify-center">
-            <span className="flex size-18 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition-transform group-hover:scale-105 motion-reduce:transition-none">
-              <Play className="ml-1 size-8 fill-current" aria-hidden />
+            <span className="flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition-transform group-hover:scale-105 motion-reduce:transition-none sm:size-18">
+              <Play className="ml-1 size-6 fill-current sm:size-8" aria-hidden />
             </span>
           </span>
-          <span className="absolute inset-x-3 bottom-3 flex flex-col rounded-2xl bg-background/95 px-4 py-3">
-            <span className="font-heading text-lg text-primary">Take a virtual tour</span>
-            <span className="text-sm text-muted-foreground">{DURATION}, sound on</span>
+          {/* Phones show two cards side by side: smaller label there. */}
+          <span className="absolute inset-x-2 bottom-2 flex flex-col rounded-xl bg-background/95 px-3 py-2 sm:inset-x-3 sm:bottom-3 sm:rounded-2xl sm:px-4 sm:py-3">
+            <span className="font-heading text-base leading-tight text-primary sm:text-lg">{video.cardTitle}</span>
+            <span className="text-sm text-muted-foreground">{video.duration}, sound on</span>
           </span>
         </button>
       ) : (
@@ -103,14 +102,14 @@ export function VirtualTour({ variant = "card", className }: VirtualTourProps) {
           )}
         >
           <Play data-icon="inline-start" className="fill-current" aria-hidden />
-          Watch the virtual tour
+          {video.buttonLabel}
         </button>
       )}
 
       <dialog
         ref={dialogRef}
-        aria-label={`Virtual tour of ${siteConfig.name}`}
-        aria-describedby={DESCRIPTION_ID}
+        aria-label={video.dialogLabel}
+        aria-describedby={descriptionId}
         onClose={handleClose}
         // A click on the dark area around the video closes the tour.
         onClick={(event) => {
@@ -118,15 +117,13 @@ export function VirtualTour({ variant = "card", className }: VirtualTourProps) {
         }}
         className="m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden bg-foreground p-0 backdrop:bg-foreground/85 md:m-auto md:h-[90dvh] md:w-auto md:aspect-9/16 md:rounded-3xl"
       >
-        <p id={DESCRIPTION_ID} className="sr-only">
-          A {DURATION} video tour of the center, with music and no narration: the welcome corner, the
-          arts and shapes classroom, the literacy area, the play and discovery area, the infant room
-          and its nap area, the toddler room and the school-age room.
+        <p id={descriptionId} className="sr-only">
+          {video.description}
         </p>
         <video
           ref={videoRef}
-          src={VIDEO_SRC}
-          poster={poster.src}
+          src={video.src}
+          poster={video.poster.src}
           preload="none"
           controls
           playsInline
@@ -157,7 +154,7 @@ export function VirtualTour({ variant = "card", className }: VirtualTourProps) {
           className="absolute top-3 right-3 flex size-11 items-center justify-center rounded-full bg-foreground/70 text-background focus-visible:ring-3 focus-visible:ring-background/60 focus-visible:outline-none"
         >
           <X className="size-6" aria-hidden />
-          <span className="sr-only">Close the virtual tour</span>
+          <span className="sr-only">Close the video</span>
         </button>
       </dialog>
     </>

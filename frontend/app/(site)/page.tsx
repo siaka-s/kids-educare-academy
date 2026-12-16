@@ -8,12 +8,10 @@ import { cn } from "cn";
 import { BookTourButton } from "@/components/book-tour-button";
 import { Reveal } from "@/components/reveal";
 import { ReviewList, ReviewListFallback } from "@/components/review-list";
-import { VirtualTour } from "@/components/virtual-tour";
+import { VideoStory } from "@/components/video-story";
 import { buttonVariants } from "@/components/ui/button";
 import { programDetails } from "@/lib/program-details";
 import { fullAddress, mapsEmbedUrl, mapsUrl, servingList, siteConfig } from "@/lib/site-config";
-import playRoom from "@/public/images/center-play-discovery.jpg";
-import parentCorner from "@/public/images/center-parent-corner.jpg";
 import welcomeClassroom from "@/public/images/center-welcome-classroom.jpg";
 
 export const metadata: Metadata = {
@@ -175,38 +173,15 @@ export default function Home() {
               school-age room for homework and projects.
             </p>
             <p className="text-lg">
-              A parent corner keeps you up to date with news and information about the center. Take a
-              short virtual tour, then come and see for yourself.
+              Every day, children learn through play: shapes, letters, colors and crafts. Watch a short
+              virtual tour and a day of activities, then come and see for yourself.
             </p>
             <BookTourButton />
           </div>
-          {/* Phones: the tour card alone. From sm: the card next to two photos. */}
-          <div className="grid gap-3 sm:grid-cols-2 md:gap-4">
-            <VirtualTour className="mx-auto max-w-[18rem] sm:max-w-none" />
-            <div className="hidden gap-3 sm:grid sm:grid-rows-2 md:gap-4">
-              <div className="relative overflow-hidden rounded-2xl bg-muted">
-                <Image
-                  src={playRoom}
-                  alt="The play and discovery area, with toy shelves, push walkers and ride-on toys on a zebra rug"
-                  fill
-                  sizes="(min-width: 1024px) 25vw, 50vw"
-                  placeholder="blur"
-                  className="object-cover"
-                  style={{ objectPosition: "50% 65%" }}
-                />
-              </div>
-              <div className="relative overflow-hidden rounded-2xl bg-muted">
-                <Image
-                  src={parentCorner}
-                  alt="The parent corner, with a parent information board and colorful kids' armchairs"
-                  fill
-                  sizes="(min-width: 1024px) 25vw, 50vw"
-                  placeholder="blur"
-                  className="object-cover"
-                  style={{ objectPosition: "50% 70%" }}
-                />
-              </div>
-            </div>
+          {/* Two story-like video cards, side by side on every screen. */}
+          <div className="grid grid-cols-2 gap-3 md:gap-4">
+            <VideoStory video="tour" />
+            <VideoStory video="activities" />
           </div>
         </Reveal>
       </section>

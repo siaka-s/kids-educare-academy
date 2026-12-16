@@ -6,7 +6,7 @@ import { cn } from "cn";
 
 import { BookTourButton } from "@/components/book-tour-button";
 import { Reveal } from "@/components/reveal";
-import { VirtualTour } from "@/components/virtual-tour";
+import { VideoStory } from "@/components/video-story";
 import { buttonVariants } from "@/components/ui/button";
 import { programDetails } from "@/lib/program-details";
 import { siteConfig, servingList, type Program } from "@/lib/site-config";
@@ -30,7 +30,10 @@ export default function ProgramsPage() {
             Ohio.
           </p>
 
-          <VirtualTour variant="button" className="self-start" />
+          <div className="flex flex-wrap gap-3">
+            <VideoStory video="tour" variant="button" />
+            <VideoStory video="activities" variant="button" />
+          </div>
 
           <nav aria-label="Programs on this page">
             <ul className="flex flex-wrap gap-2">

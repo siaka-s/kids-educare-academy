@@ -121,7 +121,7 @@ export default function PrivacyPolicyPage() {
               </li>
             </ul>
             <p>
-              Our video tour is served from our own server, not from YouTube or another video platform.
+              Our videos are served from our own server, not from YouTube or another video platform.
             </p>
           </section>
 
