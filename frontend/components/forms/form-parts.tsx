@@ -1,6 +1,7 @@
 "use client";
 
 import { ChevronDown, CircleAlert, CircleCheck, LoaderCircle } from "lucide-react";
+import { motion } from "motion/react";
 import { useEffect, useRef, type ComponentProps, type ReactNode, type Ref } from "react";
 import { cn } from "cn";
 
@@ -197,6 +198,7 @@ export function ChoiceField<T extends string>({
       <FieldLegend className="text-base font-medium">{legend}</FieldLegend>
       <RadioGroup
         name={name}
+        required
         value={value}
         onValueChange={(next) => onValueChange(next as T)}
         aria-invalid={error ? true : undefined}
@@ -287,23 +289,46 @@ export function FormAlert({
   );
 }
 
-/** Shown in place of the form once it is sent. Takes the focus. */
-export function FormSuccess({ title, children }: { title: string; children: ReactNode }) {
+/**
+ * Shown in place of the form once it is sent. Takes the focus.
+ * `confirmationSent`: adds a reminder to check the spam folder, for forms that
+ * send the parent a confirmation e-mail.
+ */
+export function FormSuccess({
+  title,
+  confirmationSent = false,
+  children,
+}: {
+  title: string;
+  confirmationSent?: boolean;
+  children: ReactNode;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     ref.current?.focus();
   }, []);
   return (
-    <div
+    <motion.div
       ref={ref}
       role="status"
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.3, ease: "easeOut" }}
       tabIndex={-1}
       className="flex flex-col items-start gap-3 rounded-2xl bg-sky-soft p-6 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:p-8"
     >
       <CircleCheck className="size-10 text-primary" aria-hidden />
       <h2 className="text-2xl text-primary">{title}</h2>
-      <div className="flex flex-col gap-2 text-base">{children}</div>
-    </div>
+      <div className="flex flex-col gap-2 text-base">
+        {children}
+        {confirmationSent && (
+          <p className="text-muted-foreground">
+            If you don&apos;t see our confirmation e-mail within a few minutes, please check your
+            spam folder.
+          </p>
+        )}
+      </div>
+    </motion.div>
   );
 }
 

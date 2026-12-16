@@ -43,7 +43,7 @@ export function ReviewForm() {
   }
 
   return (
-    <form ref={formRef} onSubmit={handleSubmit} onChange={handleFieldChange} className="relative flex flex-col gap-6">
+    <form ref={formRef} noValidate onSubmit={handleSubmit} onChange={handleFieldChange} className="relative flex flex-col gap-6">
       {status === "error" && message && <FormAlert ref={alertRef} message={message} withPhones={false} />}
 
       <Honeypot />

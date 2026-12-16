@@ -61,7 +61,7 @@ export function SiteFooter() {
           <ul className="flex flex-col gap-2">
             {phones.map((phone) => (
               <li key={phone.tel}>
-                <a href={`tel:${phone.tel}`} className="flex items-center gap-2 font-medium hover:text-primary hover:underline">
+                <a href={`tel:${phone.tel}`} className="flex min-h-11 items-center gap-2 font-medium hover:text-primary hover:underline">
                   <Phone className="size-4 shrink-0 text-primary" aria-hidden />
                   {phone.display}
                 </a>

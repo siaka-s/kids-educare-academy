@@ -7,8 +7,9 @@ import { formatDate } from "@/lib/dates";
 /**
  * Approved reviews, read from the API on every visit (server side, so the
  * reviews are in the HTML that Google reads). Rendered inside <Suspense>.
+ * With limit, only the most recent ones are shown (home page preview).
  */
-export async function ReviewList() {
+export async function ReviewList({ limit }: { limit?: number } = {}) {
   let data;
   try {
     data = await api.reviews();
@@ -43,7 +44,7 @@ export async function ReviewList() {
       </div>
 
       <ul className="grid gap-4 md:grid-cols-2">
-        {data.reviews.map((review, i) => (
+        {data.reviews.slice(0, limit).map((review, i) => (
           <li key={`${review.date}-${i}`}>
             <figure className="flex h-full flex-col gap-3 rounded-2xl bg-background p-5">
               <StarRating rating={review.rating} />

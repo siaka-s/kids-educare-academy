@@ -24,7 +24,7 @@ export function ContactForm() {
 
   if (status === "success") {
     return (
-      <FormSuccess title="Thank you! Your message is on its way.">
+      <FormSuccess title="Thank you! Your message is on its way." confirmationSent>
         <p>We will get back to you shortly. A confirmation has been sent to your e-mail address.</p>
       </FormSuccess>
     );
@@ -44,7 +44,7 @@ export function ContactForm() {
   }
 
   return (
-    <form ref={formRef} onSubmit={handleSubmit} onChange={handleFieldChange} className="relative flex flex-col gap-6">
+    <form ref={formRef} noValidate onSubmit={handleSubmit} onChange={handleFieldChange} className="relative flex flex-col gap-6">
       <h2 className="text-2xl text-primary">Send us a message</h2>
 
       {status === "error" && message && <FormAlert ref={alertRef} message={message} />}

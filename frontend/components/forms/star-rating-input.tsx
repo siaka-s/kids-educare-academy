@@ -52,6 +52,8 @@ export function StarRatingInput({ name, value, onChange, error }: StarRatingInpu
                   type="radio"
                   name={name}
                   value={stars}
+                  required
+                  data-missing-message="Please choose a rating."
                   checked={value === stars}
                   onChange={() => onChange(stars)}
                   className="sr-only"

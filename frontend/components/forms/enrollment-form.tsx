@@ -48,7 +48,7 @@ export function EnrollmentForm() {
 
   if (status === "success") {
     return (
-      <FormSuccess title="Thank you! We received your inquiry.">
+      <FormSuccess title="Thank you! We received your inquiry." confirmationSent>
         <p>
           We will call or e-mail you shortly to talk about the next steps. A confirmation has been
           sent to your e-mail address.
@@ -76,7 +76,7 @@ export function EnrollmentForm() {
   }
 
   return (
-    <form ref={formRef} onSubmit={handleSubmit} onChange={handleFieldChange} className="relative flex flex-col gap-8">
+    <form ref={formRef} noValidate onSubmit={handleSubmit} onChange={handleFieldChange} className="relative flex flex-col gap-8">
       {status === "error" && message && <FormAlert ref={alertRef} message={message} />}
 
       <Honeypot />

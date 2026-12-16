@@ -26,3 +26,6 @@ out/
 next-env.d.ts
 *.tsbuildinfo
 *.log
+
+# Original photos from the client (only optimized copies go in frontend/public/images)
+/photos-cliente/

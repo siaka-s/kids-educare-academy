@@ -42,7 +42,7 @@ export function TourRequestForm() {
 
   if (status === "success") {
     return (
-      <FormSuccess title="Thank you! Your request is on its way.">
+      <FormSuccess title="Thank you! Your request is on its way." confirmationSent>
         <p>
           We will call or e-mail you shortly to confirm a day and time that works for you. A
           confirmation has been sent to your e-mail address.
@@ -72,7 +72,7 @@ export function TourRequestForm() {
   const sending = status === "submitting";
 
   return (
-    <form ref={formRef} onSubmit={handleSubmit} onChange={handleFieldChange} className="relative flex flex-col gap-6">
+    <form ref={formRef} noValidate onSubmit={handleSubmit} onChange={handleFieldChange} className="relative flex flex-col gap-6">
       {status === "error" && message && <FormAlert ref={alertRef} message={message} />}
 
       <Honeypot />

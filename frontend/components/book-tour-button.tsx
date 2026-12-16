@@ -21,6 +21,8 @@ export function BookTourButton({ size = "lg", className }: BookTourButtonProps) 
       href={siteConfig.bookTour.href}
       className={cn(
         buttonVariants({ size }),
+        // At least 44 px high, as every touch target on the site.
+        "h-11 px-4 text-base",
         ctaClassName,
         className,
       )}
