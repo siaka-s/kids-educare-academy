@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="supported-color-schemes" content="light">
+<title>{{.Title}}</title>
+</head>
+{{- /*
+  E-mail layout: tables and inline styles only, the one way that works in
+  Gmail, Outlook and Apple Mail. Values typed by parents are escaped by
+  html/template. Colors come from the site palette (see emailColors).
+*/ -}}
+<body style="margin:0;padding:0;background-color:{{.C.SkySoft}};">
+<span style="display:none;max-height:0;overflow:hidden;opacity:0;color:{{.C.SkySoft}};">{{.Preheader}}</span>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:{{.C.SkySoft}};">
+<tr><td align="center" style="padding:16px 8px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;background-color:#FFFFFF;border-radius:16px;overflow:hidden;">
+  <tr><td style="height:6px;line-height:6px;font-size:0;background-color:{{.C.Sky}};">&nbsp;</td></tr>
+  <tr><td align="center" style="padding:24px 24px 8px 24px;">
+    <img src="cid:{{.LogoCID}}" width="160" height="112" alt="{{.Center.Name}}" style="display:block;border:0;width:160px;height:auto;">
+  </td></tr>
+  <tr><td style="padding:8px 24px 0 24px;font-family:{{.Fonts.Text}};font-size:16px;line-height:1.6;color:{{.C.Slate}};">
+    <h1 style="margin:0 0 16px 0;font-family:{{.Fonts.Title}};font-size:24px;line-height:1.3;font-weight:600;color:{{.C.Blue}};">{{.Title}}</h1>
+    {{- if .Greeting}}
+    <p style="margin:0 0 12px 0;">Hi {{.Greeting}},</p>
+    {{- end}}
+    {{- range .Intro}}
+    <p style="margin:0 0 12px 0;">{{.}}</p>
+    {{- end}}
+    {{- if or .Fields .Free}}
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 16px 0;background-color:{{$.C.PinkSoft}};border-radius:12px;">
+      <tr><td style="padding:14px 16px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+          {{- range .Fields}}
+          <tr>
+            <td valign="top" style="padding:6px 12px 6px 0;width:96px;font-family:{{$.Fonts.Text}};font-size:14px;line-height:1.5;color:{{$.C.Muted}};">{{.Label}}</td>
+            <td valign="top" style="padding:6px 0;font-family:{{$.Fonts.Text}};font-size:16px;line-height:1.5;font-weight:600;color:{{$.C.Slate}};">{{.Value}}</td>
+          </tr>
+          {{- end}}
+          {{- with .Free}}
+          <tr><td colspan="2" style="padding:12px 0 4px 0;font-family:{{$.Fonts.Text}};font-size:14px;line-height:1.5;color:{{$.C.Muted}};">{{.Label}}</td></tr>
+          <tr><td colspan="2" style="padding:0 0 6px 0;font-family:{{$.Fonts.Text}};font-size:16px;line-height:1.5;color:{{$.C.Slate}};">{{range $i, $line := .Lines}}{{if $i}}<br>{{end}}{{$line}}{{end}}</td></tr>
+          {{- end}}
+        </table>
+      </td></tr>
+    </table>
+    {{- end}}
+    {{- range .Outro}}
+    <p style="margin:0 0 12px 0;">{{.}}</p>
+    {{- end}}
+    {{- with .Button}}
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:12px 0 8px 0;">
+      <tr><td align="center" bgcolor="{{$.C.Blue}}" style="border-radius:10px;background-color:{{$.C.Blue}};">
+        <a href="{{.URL}}" style="display:inline-block;padding:12px 24px;font-family:{{$.Fonts.Text}};font-size:16px;font-weight:700;line-height:1.2;color:#FFFFFF;text-decoration:none;border-radius:10px;">{{.Label}}</a>
+      </td></tr>
+    </table>
+    {{- end}}
+  </td></tr>
+  {{- if .ForParent}}
+  <tr><td style="padding:16px 24px 0 24px;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-top:1px solid {{.C.Border}};">
+      <tr><td style="padding:16px 0 0 0;font-family:{{.Fonts.Text}};font-size:15px;line-height:1.6;color:{{.C.Slate}};">
+        <strong style="color:{{.C.Blue}};">Questions?</strong> Call us at
+        <a href="{{.Center.Phone1Tel}}" style="color:{{.C.Blue}};font-weight:700;white-space:nowrap;">{{.Center.Phone1}}</a> or
+        <a href="{{.Center.Phone2Tel}}" style="color:{{.C.Blue}};font-weight:700;white-space:nowrap;">{{.Center.Phone2}}</a>,
+        {{.Center.Hours}}, or simply reply to this email.
+      </td></tr>
+    </table>
+  </td></tr>
+  {{- end}}
+  <tr><td style="padding:24px 24px 28px 24px;font-family:{{.Fonts.Text}};font-size:13px;line-height:1.6;color:{{.C.Muted}};">
+    <strong style="color:{{.C.Slate}};">{{.Center.Name}}</strong><br>
+    {{.Center.Address}}<br>
+    <a href="{{.SiteURL}}" style="color:{{.C.Blue}};">{{.SiteLabel}}</a>
+    {{- if not .ForParent}}<br>Sent by your website.{{end}}
+  </td></tr>
+</table>
+</td></tr>
+</table>
+</body>
+</html>

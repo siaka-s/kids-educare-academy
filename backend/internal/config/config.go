@@ -28,16 +28,32 @@ type Config struct {
 	DatabaseURL    string
 	AllowedOrigins []string      // sites allowed to call the API from a browser (CORS)
 	SessionTTL     time.Duration // how long an admin stays signed in
+	SiteURL        string        // public address of the site, for links in e-mails (no trailing slash)
 
-	MailDriver               string   // how e-mails leave the API: only "console" for now
+	MailDriver               string   // how e-mails leave the API: "console" or "smtp"
 	MailFrom                 string   // sender address of every e-mail
+	MailFromName             string   // name shown to recipients next to MailFrom
 	ClientNotificationEmails []string // the owner's addresses, notified of each request
+
+	// SMTP provider (Resend), used when MailDriver is "smtp".
+	SMTPHost     string
+	SMTPPort     int
+	SMTPUsername string
+	SMTPPassword string // secret: never logged
 }
 
 // Mail drivers.
 const (
 	// MailConsole prints e-mails in the terminal. Development only.
 	MailConsole = "console"
+	// MailSMTP sends e-mails through an SMTP provider (Resend).
+	MailSMTP = "smtp"
+)
+
+// Mail defaults.
+const (
+	defaultMailFromName = "Kids Educare Academy"
+	defaultSMTPPort     = 587
 )
 
 // Admin session lifetime: default and allowed range.
@@ -97,6 +113,12 @@ func FromEnv() (*Config, error) {
 	}
 	cfg.AllowedOrigins = origins
 
+	siteURL, err := parseSiteURL(os.Getenv("SITE_URL"), cfg.AppEnv == EnvProduction)
+	if err != nil {
+		errs = append(errs, err)
+	}
+	cfg.SiteURL = siteURL
+
 	ttl, err := parseSessionTTL(os.Getenv("SESSION_TTL"))
 	if err != nil {
 		errs = append(errs, err)
@@ -121,6 +143,29 @@ func parseSessionTTL(raw string) (time.Duration, error) {
 		return 0, fmt.Errorf("SESSION_TTL must be a duration between %v and %v, such as 12h", minSessionTTL, maxSessionTTL)
 	}
 	return ttl, nil
+}
+
+// parseSiteURL reads the public address of the site, such as
+// "https://kidseducareacademy.net". Required (and https) in production;
+// in development it defaults to the local Next.js site.
+func parseSiteURL(raw string, production bool) (string, error) {
+	site := strings.TrimSuffix(strings.TrimSpace(raw), "/")
+	if site == "" {
+		if production {
+			return "", errors.New("SITE_URL is required in production")
+		}
+		return defaultDevOrigin, nil
+	}
+	u, err := url.Parse(site)
+	valid := err == nil && u.Host != "" && u.Path == "" && u.RawQuery == "" &&
+		u.Fragment == "" && u.User == nil && (u.Scheme == "https" || u.Scheme == "http")
+	if !valid {
+		return "", fmt.Errorf("SITE_URL: %q must look like https://example.com (no path)", site)
+	}
+	if production && u.Scheme != "https" {
+		return "", fmt.Errorf("SITE_URL: %q must use https in production", site)
+	}
+	return site, nil
 }
 
 // parseOrigins reads a comma-separated list of origins such as
@@ -156,12 +201,21 @@ func readMail(cfg *Config) []error {
 	var errs []error
 
 	cfg.MailDriver = getOrDefault("MAIL_DRIVER", MailConsole)
-	switch {
-	case cfg.MailDriver != MailConsole:
-		errs = append(errs, fmt.Errorf("MAIL_DRIVER %q is not supported yet (only %q)", cfg.MailDriver, MailConsole))
-	case cfg.IsProduction():
-		// Never go live believing e-mails are sent while they are only printed.
-		errs = append(errs, errors.New("MAIL_DRIVER=console is not allowed in production"))
+	switch cfg.MailDriver {
+	case MailConsole:
+		if cfg.IsProduction() {
+			// Never go live believing e-mails are sent while they are only printed.
+			errs = append(errs, errors.New("MAIL_DRIVER=console is not allowed in production"))
+		}
+	case MailSMTP:
+		errs = append(errs, readSMTP(cfg)...)
+	default:
+		errs = append(errs, fmt.Errorf("MAIL_DRIVER must be %q or %q", MailConsole, MailSMTP))
+	}
+
+	cfg.MailFromName = strings.TrimSpace(getOrDefault("MAIL_FROM_NAME", defaultMailFromName))
+	if strings.ContainsAny(cfg.MailFromName, "\r\n") {
+		errs = append(errs, errors.New("MAIL_FROM_NAME must fit on one line"))
 	}
 
 	cfg.MailFrom = strings.TrimSpace(os.Getenv("MAIL_FROM"))
@@ -182,6 +236,33 @@ func readMail(cfg *Config) []error {
 	}
 	if len(cfg.ClientNotificationEmails) == 0 {
 		errs = append(errs, errors.New("CLIENT_NOTIFICATION_EMAILS needs at least one address"))
+	}
+	return errs
+}
+
+// readSMTP fills the SMTP settings of cfg and returns what is wrong with them.
+func readSMTP(cfg *Config) []error {
+	var errs []error
+	cfg.SMTPHost = strings.TrimSpace(os.Getenv("SMTP_HOST"))
+	if cfg.SMTPHost == "" {
+		errs = append(errs, errors.New("SMTP_HOST is required when MAIL_DRIVER=smtp"))
+	}
+	cfg.SMTPPort = defaultSMTPPort
+	if raw := strings.TrimSpace(os.Getenv("SMTP_PORT")); raw != "" {
+		port, err := strconv.Atoi(raw)
+		if err != nil || port < 1 || port > 65535 {
+			errs = append(errs, errors.New("SMTP_PORT must be a number between 1 and 65535 (usually 587)"))
+		}
+		cfg.SMTPPort = port
+	}
+	cfg.SMTPUsername = strings.TrimSpace(os.Getenv("SMTP_USERNAME"))
+	if cfg.SMTPUsername == "" {
+		errs = append(errs, errors.New("SMTP_USERNAME is required when MAIL_DRIVER=smtp"))
+	}
+	// The password is kept as is: spaces may be part of it.
+	cfg.SMTPPassword = os.Getenv("SMTP_PASSWORD")
+	if cfg.SMTPPassword == "" {
+		errs = append(errs, errors.New("SMTP_PASSWORD is required when MAIL_DRIVER=smtp"))
 	}
 	return errs
 }

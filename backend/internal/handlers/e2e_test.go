@@ -97,7 +97,7 @@ func newAPI(t *testing.T) *api {
 	t.Cleanup(func() { emptyTables(t, pool) })
 
 	mails := &recordingSender{}
-	notify := services.NewNotifications(mails, []string{"owner1@example.com", "owner2@example.com"})
+	notify := services.NewNotifications(mails, []string{"owner1@example.com", "owner2@example.com"}, "http://localhost:3000")
 	gin.SetMode(gin.TestMode)
 	router := NewRouter(Dependencies{
 		DB:              pool,

@@ -19,7 +19,8 @@ func setEnv(t *testing.T, env map[string]string) {
 	t.Helper()
 	// Start from a clean environment for every variable we read.
 	for _, key := range []string{"APP_ENV", "API_PORT", "DATABASE_URL", "ALLOWED_ORIGINS",
-		"MAIL_DRIVER", "MAIL_FROM", "CLIENT_NOTIFICATION_EMAILS", "SESSION_TTL"} {
+		"MAIL_DRIVER", "MAIL_FROM", "MAIL_FROM_NAME", "CLIENT_NOTIFICATION_EMAILS", "SESSION_TTL", "SITE_URL",
+		"SMTP_HOST", "SMTP_PORT", "SMTP_USERNAME", "SMTP_PASSWORD"} {
 		t.Setenv(key, "")
 	}
 	for key, value := range env {
@@ -35,6 +36,9 @@ func TestFromEnvDefaults(t *testing.T) {
 	}
 	if cfg.APIPort != "8080" || cfg.AppEnv != EnvDevelopment || cfg.IsProduction() {
 		t.Errorf("APIPort = %q, AppEnv = %q", cfg.APIPort, cfg.AppEnv)
+	}
+	if cfg.SiteURL != "http://localhost:3000" {
+		t.Errorf("SiteURL = %q, want the local site", cfg.SiteURL)
 	}
 	if cfg.SessionTTL != 12*time.Hour {
 		t.Errorf("SessionTTL = %v, want 12h", cfg.SessionTTL)
@@ -62,7 +66,21 @@ func TestFromEnvErrors(t *testing.T) {
 		{"console e-mails in production", map[string]string{
 			"APP_ENV": "production", "ALLOWED_ORIGINS": "https://kidseducareacademy.net",
 		}, "MAIL_DRIVER=console is not allowed in production"},
-		{"unknown mail driver", map[string]string{"MAIL_DRIVER": "pigeon"}, "not supported yet"},
+		{"unknown mail driver", map[string]string{"MAIL_DRIVER": "pigeon"}, `MAIL_DRIVER must be "console" or "smtp"`},
+		{"smtp without host", smtpEnv("SMTP_HOST", ""), "SMTP_HOST is required"},
+		{"smtp without username", smtpEnv("SMTP_USERNAME", ""), "SMTP_USERNAME is required"},
+		{"smtp without password", smtpEnv("SMTP_PASSWORD", ""), "SMTP_PASSWORD is required"},
+		{"smtp port not a number", smtpEnv("SMTP_PORT", "abc"), "SMTP_PORT must be"},
+		{"smtp port out of range", smtpEnv("SMTP_PORT", "70000"), "SMTP_PORT must be"},
+		{"sender name on two lines", map[string]string{"MAIL_FROM_NAME": "Kids\nBcc: x@y.com"}, "MAIL_FROM_NAME must fit on one line"},
+		{"SITE_URL with a path", map[string]string{"SITE_URL": "https://kidseducareacademy.net/home"}, "SITE_URL:"},
+		{"SITE_URL not a web address", map[string]string{"SITE_URL": "javascript:alert(1)"}, "SITE_URL:"},
+		{"SITE_URL missing in production", map[string]string{
+			"APP_ENV": "production", "ALLOWED_ORIGINS": "https://kidseducareacademy.net",
+		}, "SITE_URL is required in production"},
+		{"SITE_URL over http in production", map[string]string{
+			"APP_ENV": "production", "ALLOWED_ORIGINS": "https://kidseducareacademy.net", "SITE_URL": "http://kidseducareacademy.net",
+		}, "must use https in production"},
 		{"missing MAIL_FROM", map[string]string{"MAIL_FROM": ""}, "MAIL_FROM must be"},
 		{"invalid MAIL_FROM", map[string]string{"MAIL_FROM": "Kids <a@b.com>"}, "MAIL_FROM must be"},
 		{"no owner address", map[string]string{"CLIENT_NOTIFICATION_EMAILS": " , "}, "at least one address"},
@@ -82,6 +100,45 @@ func TestFromEnvErrors(t *testing.T) {
 				t.Fatalf("error = %v, want it to contain %q", err, tt.wantErr)
 			}
 		})
+	}
+}
+
+// smtpEnv is a complete SMTP setup with one variable changed.
+func smtpEnv(key, value string) map[string]string {
+	env := map[string]string{
+		"MAIL_DRIVER": "smtp", "SMTP_HOST": "smtp.resend.com",
+		"SMTP_USERNAME": "resend", "SMTP_PASSWORD": "re_secret",
+	}
+	env[key] = value
+	return env
+}
+
+func TestFromEnvSMTP(t *testing.T) {
+	env := validEnv()
+	for key, value := range smtpEnv("APP_ENV", "production") {
+		env[key] = value
+	}
+	env["ALLOWED_ORIGINS"] = "https://kidseducareacademy.net"
+	env["SITE_URL"] = "https://kidseducareacademy.net"
+	setEnv(t, env)
+
+	cfg, err := FromEnv()
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.MailDriver != MailSMTP || cfg.SMTPHost != "smtp.resend.com" || cfg.SMTPPort != 587 ||
+		cfg.SMTPUsername != "resend" || cfg.SMTPPassword != "re_secret" {
+		t.Errorf("SMTP settings = %q %q %d %q", cfg.MailDriver, cfg.SMTPHost, cfg.SMTPPort, cfg.SMTPUsername)
+	}
+	if cfg.MailFromName != "Kids Educare Academy" {
+		t.Errorf("MailFromName = %q, want the default", cfg.MailFromName)
+	}
+
+	t.Setenv("SMTP_PORT", "465")
+	t.Setenv("MAIL_FROM_NAME", "KEA Etna")
+	cfg, err = FromEnv()
+	if err != nil || cfg.SMTPPort != 465 || cfg.MailFromName != "KEA Etna" {
+		t.Errorf("SMTPPort = %d, MailFromName = %q, err = %v", cfg.SMTPPort, cfg.MailFromName, err)
 	}
 }
 
@@ -149,5 +206,19 @@ func TestFromEnvSessionTTL(t *testing.T) {
 	}
 	if cfg.SessionTTL != 90*time.Minute {
 		t.Errorf("SessionTTL = %v, want 1h30m", cfg.SessionTTL)
+	}
+}
+
+// A trailing slash is removed, so links can be built as SiteURL + "/admin".
+func TestFromEnvSiteURL(t *testing.T) {
+	env := validEnv()
+	env["SITE_URL"] = " https://kidseducareacademy.net/ "
+	setEnv(t, env)
+	cfg, err := FromEnv()
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.SiteURL != "https://kidseducareacademy.net" {
+		t.Errorf("SiteURL = %q", cfg.SiteURL)
 	}
 }

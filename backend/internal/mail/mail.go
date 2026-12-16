@@ -1,8 +1,8 @@
 // Package mail sends the e-mails of the API.
 //
 // Every sender implements Sender. In development, ConsoleSender prints
-// e-mails in the terminal instead of sending them. A real provider will be
-// added as another Sender, without changing the rest of the code.
+// e-mails in the terminal instead of sending them. In production,
+// SMTPSender sends them through an SMTP provider (Resend).
 package mail
 
 import (
@@ -14,12 +14,25 @@ import (
 	"time"
 )
 
-// Message is a plain-text e-mail.
+// Message is an e-mail. Text is always sent; when HTML is set, mail apps
+// show the HTML version and keep Text for screen readers, watches and spam
+// filters.
 type Message struct {
 	To      []string
 	ReplyTo string // optional: where a reply goes (e.g. the parent's address)
 	Subject string
 	Text    string
+	HTML    string  // optional: the same content, designed
+	Images  []Image // pictures the HTML shows with src="cid:<ContentID>"
+}
+
+// Image is a picture sent inside the e-mail (such as the logo), so it shows
+// at once, with no "display images" prompt and no request to a server.
+type Image struct {
+	ContentID   string // referenced in the HTML as cid:<ContentID>; letters, digits, ".", "-", "@" only
+	ContentType string // e.g. "image/png"
+	Filename    string
+	Data        []byte
 }
 
 // Sender sends e-mails.
@@ -65,7 +78,11 @@ func (s *ConsoleSender) Send(_ context.Context, msg Message) error {
 	if msg.ReplyTo != "" {
 		fmt.Fprintf(&b, "Reply-To: %s\n", msg.ReplyTo)
 	}
-	fmt.Fprintf(&b, "Subject:  %s\n%s\n%s\n%s\n", msg.Subject, strings.Repeat("-", 64), msg.Text, line)
+	fmt.Fprintf(&b, "Subject:  %s\n%s\n%s\n", msg.Subject, strings.Repeat("-", 64), msg.Text)
+	if msg.HTML != "" {
+		fmt.Fprintf(&b, "%s\n(+ HTML version, %d embedded %s)\n", strings.Repeat("-", 64), len(msg.Images), plural(len(msg.Images), "image"))
+	}
+	fmt.Fprintf(&b, "%s\n", line)
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -73,4 +90,11 @@ func (s *ConsoleSender) Send(_ context.Context, msg Message) error {
 		return fmt.Errorf("print e-mail: %w", err)
 	}
 	return nil
+}
+
+func plural(n int, word string) string {
+	if n == 1 {
+		return word
+	}
+	return word + "s"
 }

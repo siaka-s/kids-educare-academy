@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"errors"
+	"html"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +13,8 @@ import (
 )
 
 var testOwners = []string{"owner1@example.com", "owner2@example.com"}
+
+const testSiteURL = "https://kidseducareacademy.net"
 
 // fakeSender records the e-mails instead of sending them.
 type fakeSender struct {
@@ -32,7 +35,7 @@ func (f *fakeSender) Send(ctx context.Context, msg mail.Message) error {
 
 func newTestNotifications() (*Notifications, *fakeSender) {
 	sender := &fakeSender{}
-	return NewNotifications(sender, testOwners), sender
+	return NewNotifications(sender, testOwners, testSiteURL), sender
 }
 
 func strPtr(s string) *string { return &s }
@@ -111,7 +114,8 @@ func mustContain(t *testing.T, what, text string, parts ...string) {
 // send an advert to any address through the site.
 func mustNotEcho(t *testing.T, msg mail.Message) {
 	t.Helper()
-	if strings.Contains(msg.Text, "SECRET-FREE-TEXT") || strings.Contains(msg.Subject, "SECRET-FREE-TEXT") {
+	if strings.Contains(msg.Text, "SECRET-FREE-TEXT") || strings.Contains(msg.Subject, "SECRET-FREE-TEXT") ||
+		strings.Contains(msg.HTML, "SECRET-FREE-TEXT") {
 		t.Errorf("confirmation repeats the free-text message:\n%s", msg.Text)
 	}
 }
@@ -241,7 +245,7 @@ func TestContactCreatedEmails(t *testing.T) {
 		t.Errorf("owner subject = %q", owner.Subject)
 	}
 	mustContain(t, "owner e-mail", owner.Text,
-		"New message from the website.", "jane@example.com", "not provided",
+		"New message from the website\n", "jane@example.com", "not provided",
 		"SECRET-FREE-TEXT", "answer Jane directly")
 
 	mustContain(t, "confirmation", parent.Text, "Hi Jane,", "received your message")
@@ -431,7 +435,7 @@ func TestNoNotificationWhenNotSaved(t *testing.T) {
 // owner will see it in the admin area.
 func TestEmailFailureDoesNotFailTheRequest(t *testing.T) {
 	sender := &fakeSender{err: errors.New("provider down")}
-	notify := NewNotifications(sender, testOwners)
+	notify := NewNotifications(sender, testOwners, testSiteURL)
 
 	_, err := NewContactService(&fakeContactStore{}, notify).Create(context.Background(), validContactInput())
 	if err != nil {
@@ -487,4 +491,79 @@ func TestNamesMustBeASingleLine(t *testing.T) {
 		_, err := NewReviewService(&fakeReviewStore{}, nil).Create(ctx, in)
 		check(t, err, "author_name")
 	})
+}
+
+// allEmails sends one of each e-mail and returns them.
+func allEmails(t *testing.T) []mail.Message {
+	t.Helper()
+	n, sender := newTestNotifications()
+	ctx := context.Background()
+	n.TourCreated(ctx, testTour())
+	confirmed := testTour()
+	at := time.Date(2027, time.January, 15, 14, 30, 0, 0, time.UTC)
+	confirmed.ConfirmedAt = &at
+	n.TourConfirmed(ctx, confirmed)
+	n.EnrollmentCreated(ctx, testEnrollment())
+	n.ContactCreated(ctx, testContact())
+	n.ReviewCreated(ctx, testReview())
+	if len(sender.sent) != 8 {
+		t.Fatalf("sent %d e-mails, want 8", len(sender.sent))
+	}
+	return sender.sent
+}
+
+// Every e-mail has an HTML version with the logo, and every link survived
+// html/template's checks (a refused link becomes "ZgotmplZ").
+func TestEmailsHaveHTMLAndLogo(t *testing.T) {
+	for _, msg := range allEmails(t) {
+		if msg.HTML == "" {
+			t.Errorf("%q: no HTML version", msg.Subject)
+			continue
+		}
+		if len(msg.Images) != 1 || msg.Images[0].ContentID != logoContentID || len(msg.Images[0].Data) == 0 {
+			t.Errorf("%q: logo not attached: %+v", msg.Subject, msg.Images)
+		}
+		mustContain(t, msg.Subject, msg.HTML, `src="cid:`+logoContentID+`"`, centerAddress, testSiteURL)
+		if strings.Contains(msg.HTML, "ZgotmplZ") {
+			t.Errorf("%q: a value was refused by html/template:\n%s", msg.Subject, msg.HTML)
+		}
+	}
+}
+
+func TestEmailButtons(t *testing.T) {
+	sent := allEmails(t)
+	tests := []struct {
+		index int
+		want  string
+	}{
+		{0, `href="` + testSiteURL + `/admin/tours"`},          // tour, owner
+		{1, `href="tel:+16147797283"`},                         // tour, parent: Call us
+		{2, `href="https://www.google.com/maps/search/?api=1`}, // tour confirmed: directions
+		{3, `href="` + testSiteURL + `/admin/enrollments"`},    // enrollment, owner
+		{5, `href="` + testSiteURL + `/admin/messages"`},       // contact, owner
+		{7, `href="` + testSiteURL + `/admin/reviews"`},        // review, owner
+	}
+	// Compared once decoded, as a mail app reads it ("+" is written "&#43;").
+	for _, tt := range tests {
+		mustContain(t, sent[tt.index].Subject, html.UnescapeString(sent[tt.index].HTML), tt.want)
+	}
+	// Parents' e-mails show both phone numbers as links.
+	mustContain(t, "parent e-mail", html.UnescapeString(sent[1].HTML), `href="tel:+16147797283"`, `href="tel:+16147531284"`)
+}
+
+// A name or message containing HTML is shown as text, never run.
+func TestEmailHTMLEscapesVisitorInput(t *testing.T) {
+	n, sender := newTestNotifications()
+	m := testContact()
+	m.Name = `Eve <script>alert(1)</script>`
+	m.Message = "Hello\n<a href=\"https://evil.example\">click</a>"
+	n.ContactCreated(context.Background(), m)
+
+	for _, msg := range sender.sent {
+		if strings.Contains(msg.HTML, "<script>") || strings.Contains(msg.HTML, `<a href="https://evil.example"`) {
+			t.Errorf("%q: visitor input not escaped:\n%s", msg.Subject, msg.HTML)
+		}
+	}
+	owner := sender.sent[0].HTML
+	mustContain(t, "owner e-mail", owner, "Eve &lt;script&gt;", "Hello<br>&lt;a href=")
 }

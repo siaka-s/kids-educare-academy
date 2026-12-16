@@ -42,10 +42,20 @@ func run() error {
 	defer pool.Close()
 	slog.Info("database connected")
 
-	// Only the console driver exists for now (development); the config
-	// refuses it in production until a real e-mail provider is added.
-	sender := mail.NewConsoleSender(os.Stdout, cfg.MailFrom)
-	notify := services.NewNotifications(sender, cfg.ClientNotificationEmails)
+	// The config refuses the console driver in production.
+	var sender mail.Sender = mail.NewConsoleSender(os.Stdout, cfg.MailFrom)
+	if cfg.MailDriver == config.MailSMTP {
+		sender = mail.NewSMTPSender(mail.SMTPConfig{
+			Host:     cfg.SMTPHost,
+			Port:     cfg.SMTPPort,
+			Username: cfg.SMTPUsername,
+			Password: cfg.SMTPPassword,
+			From:     cfg.MailFrom,
+			FromName: cfg.MailFromName,
+		})
+	}
+	slog.Info("e-mail driver", "driver", cfg.MailDriver)
+	notify := services.NewNotifications(sender, cfg.ClientNotificationEmails, cfg.SiteURL)
 
 	router := handlers.NewRouter(handlers.Dependencies{
 		DB:              pool,

@@ -30,13 +30,15 @@ const sendTimeout = 10 * time.Second
 // An e-mail that fails is logged but never fails the request: the request
 // is already saved and the owner will see it in the admin area.
 type Notifications struct {
-	sender mail.Sender
-	owners []string // the owner's addresses
+	sender  mail.Sender
+	owners  []string // the owner's addresses
+	siteURL string   // public address of the site, for links in the e-mails
 }
 
 // NewNotifications sends through sender; owners receive every notification.
-func NewNotifications(sender mail.Sender, owners []string) *Notifications {
-	return &Notifications{sender: sender, owners: owners}
+// siteURL (no trailing slash) is used for the links to the site and admin.
+func NewNotifications(sender mail.Sender, owners []string, siteURL string) *Notifications {
+	return &Notifications{sender: sender, owners: owners, siteURL: siteURL}
 }
 
 // TourCreated notifies the owner and confirms to the parent.
@@ -48,14 +50,12 @@ func (n *Notifications) TourCreated(ctx context.Context, t *models.TourRequest) 
 // TourConfirmed tells the parent the date and time the owner confirmed
 // (also sent again when she changes the time).
 func (n *Notifications) TourConfirmed(ctx context.Context, t *models.TourRequest) {
-	e, ok := tourConfirmedEmail(t)
+	c, ok := tourConfirmedEmail(t)
 	if !ok {
 		slog.Error("e-mail not sent", "email", "tour confirmed", "id", t.ID, "error", "no confirmed date")
 		return
 	}
-	n.send(ctx, "tour confirmed", t.ID, mail.Message{
-		To: []string{t.Email}, ReplyTo: n.owners[0], Subject: e.Subject, Text: e.Text,
-	})
+	n.send(ctx, "tour confirmed", t.ID, []string{t.Email}, n.owners[0], c)
 }
 
 // EnrollmentCreated notifies the owner and confirms to the parent.
@@ -76,21 +76,33 @@ func (n *Notifications) ReviewCreated(ctx context.Context, r *models.Review) {
 }
 
 // toOwner sends to the owner; "Reply" goes to the parent.
-func (n *Notifications) toOwner(ctx context.Context, what string, id int64, parentEmail string, e email) {
-	n.send(ctx, what+" owner notification", id, mail.Message{
-		To: n.owners, ReplyTo: parentEmail, Subject: e.Subject, Text: e.Text,
-	})
+func (n *Notifications) toOwner(ctx context.Context, what string, id int64, parentEmail string, c content) {
+	n.send(ctx, what+" owner notification", id, n.owners, parentEmail, c)
 }
 
 // toParent sends to the parent; "Reply" goes to the owner, since the
 // sender address (no-reply) receives nothing.
-func (n *Notifications) toParent(ctx context.Context, what string, id int64, parentEmail string, e email) {
-	n.send(ctx, what+" confirmation", id, mail.Message{
-		To: []string{parentEmail}, ReplyTo: n.owners[0], Subject: e.Subject, Text: e.Text,
-	})
+func (n *Notifications) toParent(ctx context.Context, what string, id int64, parentEmail string, c content) {
+	n.send(ctx, what+" confirmation", id, []string{parentEmail}, n.owners[0], c)
 }
 
-func (n *Notifications) send(ctx context.Context, kind string, id int64, msg mail.Message) {
+// message writes c as an e-mail: plain text, plus HTML with the logo.
+// If the HTML cannot be written, the plain-text e-mail still leaves.
+func (n *Notifications) message(kind string, id int64, to []string, replyTo string, c content) mail.Message {
+	msg := mail.Message{To: to, ReplyTo: replyTo, Subject: c.Subject, Text: c.text()}
+	html, err := c.html(n.siteURL)
+	if err != nil {
+		slog.Error("e-mail HTML version skipped", "email", kind, "id", id, "error", err)
+		return msg
+	}
+	msg.HTML = html
+	msg.Images = []mail.Image{{ContentID: logoContentID, ContentType: "image/png", Filename: "logo.png", Data: emailLogo}}
+	return msg
+}
+
+func (n *Notifications) send(ctx context.Context, kind string, id int64, to []string, replyTo string, c content) {
+	msg := n.message(kind, id, to, replyTo, c)
+
 	// Detached from the HTTP request: the e-mail must leave even if the
 	// visitor closes the page; the timeout still bounds it.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), sendTimeout)
