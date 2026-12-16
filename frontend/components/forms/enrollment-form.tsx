@@ -16,21 +16,17 @@ import {
 } from "@/components/forms/form-parts";
 import { api, type ProgramId } from "@/lib/api";
 import { ohioDate } from "@/lib/dates";
-import { siteConfig } from "@/lib/site-config";
+import { childAgeLabel, siteConfig } from "@/lib/site-config";
 import { useFormSubmit } from "@/lib/use-form-submit";
 
 /**
  * Ages offered to the parent, in months (what the API stores): every month
  * up to 23 months (it matters for babies), then every year up to 12.
  */
-const ageOptions: { value: string; label: string }[] = [
-  { value: "0", label: "Under 1 month" },
-  ...Array.from({ length: 23 }, (_, i) => ({
-    value: String(i + 1),
-    label: `${i + 1} ${i === 0 ? "month" : "months"}`,
-  })),
-  ...Array.from({ length: 11 }, (_, i) => ({ value: String((i + 2) * 12), label: `${i + 2} years` })),
-];
+const ageOptions = [
+  ...Array.from({ length: 24 }, (_, i) => i), // 0 to 23 months
+  ...Array.from({ length: 11 }, (_, i) => (i + 2) * 12), // 2 to 12 years
+].map((months) => ({ value: String(months), label: childAgeLabel(months) }));
 
 const programOptions = siteConfig.programs.map((program) => ({
   value: program.id as ProgramId,

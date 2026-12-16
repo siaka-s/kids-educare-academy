@@ -111,7 +111,7 @@ export function LoginForm() {
             onClick={() => setShowPassword((shown) => !shown)}
             aria-label={showPassword ? "Hide password" : "Show password"}
             aria-pressed={showPassword}
-            className="absolute top-1/2 right-1 size-10 -translate-y-1/2"
+            className="absolute top-0 right-0 size-11"
           >
             {showPassword ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
           </Button>

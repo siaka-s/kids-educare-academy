@@ -1,10 +1,11 @@
 "use client";
 
-import { CalendarCheck, CalendarX, Check, Mail, Phone } from "lucide-react";
+import { DeleteRequest } from "@/components/admin/delete-request";
+import { CalendarCheck, CalendarX, Check } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { cn } from "cn";
 
 import { useSessionExpiredRedirect } from "@/components/admin/admin-shell";
+import { ContactLinks, Detail, MessageText, StatusBadge } from "@/components/admin/request-parts";
 import { FormAlert, SubmitButton, TextField } from "@/components/forms/form-parts";
 import { Button } from "@/components/ui/button";
 import { ApiError, api, type PreferredTime, type TourRequest, type TourStatus } from "@/lib/api";
@@ -24,10 +25,10 @@ const suggestedTime: Record<PreferredTime, string> = {
   no_preference: "10:00",
 };
 
-const statusStyles: Record<TourStatus, { label: string; className: string }> = {
-  pending: { label: "Pending", className: "bg-sun/40 text-foreground" },
-  confirmed: { label: "Confirmed", className: "bg-sky-soft text-primary" },
-  declined: { label: "Declined", className: "border border-border text-muted-foreground" },
+const statusStyles: Record<TourStatus, { label: string; tone: "waiting" | "done" | "closed" }> = {
+  pending: { label: "Pending", tone: "waiting" },
+  confirmed: { label: "Confirmed", tone: "done" },
+  declined: { label: "Declined", tone: "closed" },
 };
 
 type Mode = "view" | "confirm" | "decline";
@@ -37,10 +38,12 @@ type TourCardProps = {
   /** Today in Ohio ("YYYY-MM-DD"), for the date picker. */
   today?: string;
   onChange: (tour: TourRequest) => void;
+  /** Takes the card out of the list once deleted. */
+  onDeleted: (id: number, notice: string) => void;
 };
 
 // One tour request. Mobile first: a card, details stacked; actions below.
-export function TourCard({ tour, today, onChange }: TourCardProps) {
+export function TourCard({ tour, today, onChange, onDeleted }: TourCardProps) {
   const [mode, setMode] = useState<Mode>("view");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
@@ -89,53 +92,32 @@ export function TourCard({ tour, today, onChange }: TourCardProps) {
 
   return (
     <article className="flex flex-col gap-4 rounded-2xl bg-background p-5 md:p-6">
-      <header className="flex flex-wrap items-start justify-between gap-2">
-        <div className="flex flex-col gap-0.5">
+      <header className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-col gap-0.5">
           <h2 className="text-xl text-primary">{tour.parent_name}</h2>
           <p className="text-sm text-muted-foreground">Received {formatDateTime(tour.created_at)}</p>
         </div>
-        <span className={cn("rounded-full px-3 py-1 text-sm font-semibold", status.className)}>
-          {status.label}
-        </span>
+        <StatusBadge label={status.label} tone={status.tone} />
       </header>
 
       <dl className="grid gap-3 md:grid-cols-2">
-        <div className="flex flex-col gap-0.5">
-          <dt className="text-sm text-muted-foreground">Suggested day</dt>
-          <dd className="font-semibold">
+        <Detail label="Suggested day">
+          <span className="font-semibold">
             {formatDay(tour.preferred_date)} · {timeLabels[tour.preferred_time]}
-          </dd>
-        </div>
+          </span>
+        </Detail>
         {tour.status === "confirmed" && tour.confirmed_at && (
-          <div className="flex flex-col gap-0.5">
-            <dt className="text-sm text-muted-foreground">Confirmed visit</dt>
-            <dd className="font-semibold text-primary">{formatDateTime(tour.confirmed_at)}</dd>
-          </div>
+          <Detail label="Confirmed visit">
+            <span className="font-semibold text-primary">{formatDateTime(tour.confirmed_at)}</span>
+          </Detail>
         )}
-        <div className="flex flex-col gap-0.5 md:col-span-2">
-          <dt className="text-sm text-muted-foreground">Contact</dt>
-          <dd className="flex flex-wrap gap-x-4">
-            <a
-              href={`tel:${tour.phone}`}
-              className="inline-flex min-h-11 items-center gap-2 font-semibold text-primary underline underline-offset-4"
-            >
-              <Phone className="size-4" aria-hidden />
-              {tour.phone}
-            </a>
-            <a
-              href={`mailto:${tour.email}`}
-              className="inline-flex min-h-11 items-center gap-2 font-semibold break-all text-primary underline underline-offset-4"
-            >
-              <Mail className="size-4 shrink-0" aria-hidden />
-              {tour.email}
-            </a>
-          </dd>
-        </div>
+        <Detail label="Contact" wide>
+          <ContactLinks phone={tour.phone} email={tour.email} />
+        </Detail>
         {tour.message && (
-          <div className="flex flex-col gap-0.5 md:col-span-2">
-            <dt className="text-sm text-muted-foreground">Message</dt>
-            <dd className="rounded-lg bg-pink-soft p-3 whitespace-pre-line">{tour.message}</dd>
-          </div>
+          <Detail label="Message" wide>
+            <MessageText>{tour.message}</MessageText>
+          </Detail>
         )}
       </dl>
 
@@ -228,6 +210,13 @@ export function TourCard({ tour, today, onChange }: TourCardProps) {
             </Button>
           )}
         </div>
+      )}
+      {mode === "view" && (
+        <DeleteRequest
+          noun="tour request"
+          del={() => api.admin.deleteTour(tour.id)}
+          onDeleted={(notice) => onDeleted(tour.id, notice)}
+        />
       )}
     </article>
   );

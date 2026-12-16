@@ -43,6 +43,9 @@ export function useSessionExpiredRedirect(): (err: unknown) => boolean {
 const adminNav = [
   { href: "/admin", label: "Home" },
   { href: "/admin/tours", label: "Tour requests" },
+  { href: "/admin/enrollments", label: "Enrollments" },
+  { href: "/admin/messages", label: "Messages" },
+  { href: "/admin/reviews", label: "Reviews" },
 ];
 
 /**
@@ -134,7 +137,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
     <SessionContext value={{ admin, error }}>
       <header className="border-b bg-background">
         <div className="page-container flex h-16 items-center justify-between gap-3">
-          <Link href="/admin" className="flex items-center gap-2 rounded-lg">
+          <Link href="/admin" className="flex min-h-11 items-center gap-2 rounded-lg">
             <Image src="/brand/logo-mark.png" alt="" width={735} height={625} className="h-10 w-auto" />
             <span className="font-heading text-lg text-primary">Admin</span>
             <span className="sr-only">, {siteConfig.name}</span>
@@ -154,8 +157,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
       </header>
       {admin && (
         <nav aria-label="Admin" className="border-b bg-background">
-          {/* Scrolls sideways on narrow phones as sections are added. */}
-          <ul className="page-container flex gap-1 overflow-x-auto py-1">
+          {/* Wraps onto two lines on phones: every section stays in sight. */}
+          <ul className="page-container flex flex-wrap gap-x-1 py-1">
             {adminNav.map((link) => {
               const active = link.href === "/admin" ? pathname === "/admin" : pathname.startsWith(link.href);
               return (

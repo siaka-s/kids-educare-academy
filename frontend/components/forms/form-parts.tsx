@@ -127,8 +127,8 @@ export function SelectField({
   ...selectProps
 }: FieldBaseProps &
   Omit<ComponentProps<"select">, "name" | "id" | "children"> & {
-    /** First, empty choice ("Select…"). */
-    placeholder: string;
+    /** First, empty choice ("Select…"). Without it, pass a defaultValue. */
+    placeholder?: string;
     options: { value: string; label: string }[];
   }) {
   const ids = useFieldIds(name);
@@ -139,7 +139,7 @@ export function SelectField({
           id={ids.id}
           name={name}
           required={!optional}
-          defaultValue=""
+          defaultValue={placeholder === undefined ? undefined : ""}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy(ids, description, error)}
           className={cn(
@@ -148,9 +148,11 @@ export function SelectField({
           )}
           {...selectProps}
         >
-          <option value="" disabled>
-            {placeholder}
-          </option>
+          {placeholder !== undefined && (
+            <option value="" disabled>
+              {placeholder}
+            </option>
+          )}
           {options.map((option) => (
             <option key={option.value} value={option.value}>
               {option.label}

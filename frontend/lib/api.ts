@@ -113,6 +113,56 @@ export type TourDecision =
   | { status: "confirmed"; confirmed_at: string } // "YYYY-MM-DDTHH:MM", Ohio time
   | { status: "declined" };
 
+/** Status of enrollment inquiries and contact messages. */
+export type RequestStatus = "new" | "handled";
+
+export type EnrollmentInquiry = {
+  id: number;
+  parent_name: string;
+  email: string;
+  phone: string;
+  child_first_name: string;
+  child_age_months: number;
+  program: ProgramId;
+  desired_start_date: string; // "YYYY-MM-DD"
+  message: string | null;
+  status: RequestStatus;
+  created_at: string;
+  updated_at: string;
+};
+
+export type EnrollmentList = { enrollments: EnrollmentInquiry[]; total: number };
+
+export type ContactMessage = {
+  id: number;
+  name: string;
+  email: string;
+  phone: string | null;
+  message: string;
+  status: RequestStatus;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ContactList = { contacts: ContactMessage[]; total: number };
+
+export type ReviewStatus = "pending" | "approved" | "rejected";
+
+export type AdminReview = {
+  id: number;
+  author_name: string;
+  rating: number;
+  comment: string;
+  status: ReviewStatus;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ReviewList = { reviews: AdminReview[]; total: number };
+
+/** Query of every admin list: ?status=&limit=&offset=. */
+export type ListQuery<S extends string> = { status?: S; limit?: number; offset?: number };
+
 export type Admin = { username: string };
 
 // ---------- transport ----------
@@ -172,6 +222,39 @@ async function request<T>(path: string, { method = "GET", body, signal }: Reques
   return data as T;
 }
 
+/** "/admin/tours" + "?status=pending&limit=20&offset=0" (empty values left out). */
+function listPath(path: string, query: ListQuery<string>): string {
+  const params = new URLSearchParams();
+  if (query.status) params.set("status", query.status);
+  if (query.limit !== undefined) params.set("limit", String(query.limit));
+  if (query.offset !== undefined) params.set("offset", String(query.offset));
+  const qs = params.toString();
+  return qs ? `${path}?${qs}` : path;
+}
+
+/** A file sent by the API (the CSV report), with the name it should be saved under. */
+export type DownloadedFile = { blob: Blob; filename: string };
+
+async function requestFile(path: string): Promise<DownloadedFile> {
+  let response: Response;
+  try {
+    response = await fetch(apiUrl(path), { credentials: "same-origin", cache: "no-store" });
+  } catch {
+    throw new ApiError(0, NETWORK_MESSAGE);
+  }
+  if (!response.ok) {
+    const payload = ((await response.json().catch(() => null)) ?? {}) as { error?: unknown; fields?: unknown };
+    throw new ApiError(
+      response.status,
+      typeof payload.error === "string" ? payload.error : "Something went wrong. Please try again.",
+      payload.fields && typeof payload.fields === "object" ? (payload.fields as Record<string, string>) : {},
+    );
+  }
+  // Content-Disposition: attachment; filename="tour-requests-2026-12.csv"
+  const match = /filename="([^"]+)"/.exec(response.headers.get("Content-Disposition") ?? "");
+  return { blob: await response.blob(), filename: match?.[1] ?? "report.csv" };
+}
+
 // ---------- public API ----------
 
 export const api = {
@@ -192,15 +275,29 @@ export const api = {
     /** The signed-in admin; ApiError 401 when signed out. */
     me: () => request<Admin>("/admin/me"),
 
-    tours: (query: { status?: TourStatus; limit?: number; offset?: number } = {}) => {
-      const params = new URLSearchParams();
-      if (query.status) params.set("status", query.status);
-      if (query.limit !== undefined) params.set("limit", String(query.limit));
-      if (query.offset !== undefined) params.set("offset", String(query.offset));
-      const qs = params.toString();
-      return request<TourList>(`/admin/tours${qs ? `?${qs}` : ""}`);
-    },
+    tours: (query: ListQuery<TourStatus> = {}) => request<TourList>(listPath("/admin/tours", query)),
     decideTour: (id: number, decision: TourDecision) =>
       request<TourRequest>(`/admin/tours/${id}`, { method: "PATCH", body: decision }),
+
+    /** Monthly report of tour requests ("2026-12"), as a CSV file. */
+    exportTours: (month: string) => requestFile(`/admin/tours/export?month=${encodeURIComponent(month)}`),
+    /** Deletes for good (204); ApiError 404 if already deleted. */
+    deleteTour: (id: number) => request<void>(`/admin/tours/${id}`, { method: "DELETE" }),
+
+    enrollments: (query: ListQuery<RequestStatus> = {}) =>
+      request<EnrollmentList>(listPath("/admin/enrollments", query)),
+    setEnrollmentStatus: (id: number, status: RequestStatus) =>
+      request<EnrollmentInquiry>(`/admin/enrollments/${id}`, { method: "PATCH", body: { status } }),
+    deleteEnrollment: (id: number) => request<void>(`/admin/enrollments/${id}`, { method: "DELETE" }),
+
+    contacts: (query: ListQuery<RequestStatus> = {}) => request<ContactList>(listPath("/admin/contacts", query)),
+    setContactStatus: (id: number, status: RequestStatus) =>
+      request<ContactMessage>(`/admin/contacts/${id}`, { method: "PATCH", body: { status } }),
+    deleteContact: (id: number) => request<void>(`/admin/contacts/${id}`, { method: "DELETE" }),
+
+    reviews: (query: ListQuery<ReviewStatus> = {}) => request<ReviewList>(listPath("/admin/reviews", query)),
+    /** Approve (publish on the site) or reject; either can be changed later. */
+    moderateReview: (id: number, status: Exclude<ReviewStatus, "pending">) =>
+      request<AdminReview>(`/admin/reviews/${id}`, { method: "PATCH", body: { status } }),
   },
 };

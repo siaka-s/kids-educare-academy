@@ -100,3 +100,18 @@ export function servingList(): string {
 export function mapsEmbedUrl(): string {
   return `https://www.google.com/maps?q=${encodeURIComponent(fullAddress())}&output=embed`;
 }
+
+/**
+ * A child's age as the parent chose it (in months): "Under 1 month",
+ * "14 months", then whole years from 2: "3 years".
+ */
+export function childAgeLabel(months: number): string {
+  if (months < 1) return "Under 1 month";
+  if (months < 24) return `${months} ${months === 1 ? "month" : "months"}`;
+  return `${Math.floor(months / 12)} years`;
+}
+
+/** "Toddler Care" for "toddler"; the id itself if unknown. */
+export function programName(id: string): string {
+  return siteConfig.programs.find((program) => program.id === id)?.name ?? id;
+}
